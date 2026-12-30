@@ -1,0 +1,63 @@
+# VANTORIS — Changelog
+
+All notable project changes are recorded chronologically here (newest first).
+
+## [0.3.0-stage3] — 2026-12-30 — Stage 3: 3D Battlefield Prototype, Water Shader & RTS Camera
+**Status:** Implemented but not fully verified (`validate_stage1.py`, `validate_stage2.py`, and `validate_stage3.py` BFS/math checks PASS; UE5 compile, rendering, and Android device touch tests pending UE5 environment).
+
+### Added
+- `VantorWorld`: `VantorWorldTypes.h` (8-byte cell record), `VantorMinimapMath.h` (1:1 World↔Grid↔Minimap UV transforms), `UVantorTerrainGridSubsystem` (Straitline Bay 120×90 generator + multi-domain passability + coastal shipyard validation), `AVantorWaterSurfaceActor` (CPU-synced Gerstner waves, zero `Single Layer Water` dependency), `AVantorBattlefieldProtoActor` (HISM low-draw-call prototype visualizer).
+- `VantorInputCamera`: `VantorCameraTypes.h` (`TD-007` fixed yaw default + optional rotation), `AVantorRTSCameraPawn` (clamped bounds, minimap jump, screen-to-ground raycast), `UVantorTouchCameraComponent` (UI capture lockout & drag slop).
+- `Shaders/VantorMobileWater.hlsl` & `Data/Maps/straitline_bay_spec.json`.
+- `Scripts/validate_stage3.py` (BFS topology, wave sync, UV round-trip & policy checks) integrated into `.github/workflows/ue5-android-ci.yml`.
+
+### Changed
+- Registered `VantorWorld` and `VantorInputCamera` in `VANTORIS.uproject`, `VANTORIS.Target.cs`, and `VANTORISEditor.Target.cs`.
+
+## [0.2.0-stage2] — 2026-12-30 — Stage 2: Visual Identity, UI Design System & Game Shell
+**Status:** Implemented but not fully verified (`validate_stage1.py` and `validate_stage2.py` pass; UE5 compile, 3D menu `.umap`, OFL font import, and device test pending UE5 environment).
+
+### Added
+- `VantorCore`: `VantorSaveTypes.h`, `VantorMatchConfigTypes.h`, `UVantorLocalIdentitySubsystem` (offline `IVantorIdentityProvider` via `USaveGame`), `UVantorSettingsSubsystem` (device settings persistence).
+- `VantorPlatform`: `SetBatterySaverEnabled(bool)` FPS cap support in `UVantorPlatformConfigSubsystem`.
+- `VantorUI`: `VantorUI.Build.cs`, `VantorUIModule.cpp`, `VantorUITheme.h`, `VantorUIFlowTypes.h`, `UVantorUIFlowSubsystem` (navigation stack + honest `bBattlefieldGameplayImplemented = false` launch gate), `AVantorMenuGameMode`, programmatic `UVantorShellRootWidget` (9 screens, 56dp minimum mobile touch targets).
+- `Data/Factions/factions_v1.json` (2 distinct launch factions) and `Data/Maps/maps_v1.json` (2 coastal combined-arms maps with submarine depth).
+- `Scripts/validate_stage2.py` integrated into `.github/workflows/ue5-android-ci.yml`.
+- Planned free **SIL OFL** font entries logged in `ASSET_LICENSES.md`.
+
+### Changed
+- Registered `VantorUI` in `VANTORIS.uproject`, `Source/VANTORIS.Target.cs`, and `Source/VANTORISEditor.Target.cs`.
+- Bound `GlobalDefaultGameMode=/Script/VantorUI.VantorMenuGameMode` in `Config/DefaultEngine.ini`.
+
+## [0.1.1-stage1] — 2026-12-30 — Stage 1 Closure & Free-Only Policy
+**Status:** Closed structurally (Implemented but not fully verified — UE5 compile/APK pending free UE5 environment).
+
+### Removed (Approved Cleanup)
+- Deleted all legacy React/Vite starter template files (`package.json`, `bun.lock`, `index.html`, `vite.config.ts`, `tsconfig.json`, `metadata.json`, `.env.example`, `src/`, `node_modules/`). Workspace is now a 100% pure UE 5.6.x project.
+
+### Added / Updated
+- Added `Documentation/Project_Continuity/ASSET_LICENSES.md` enforcing strict **$0 / free-only policy** and **public-repo redistribution rules** (only CC0/CC-BY/MIT/Apache-2.0/OFL committed publicly; Fab Standard License raw assets excluded from public repo).
+- Updated `.gitignore`, `Scripts/validate_stage1.py` (now enforces `ASSET_LICENSES.md` + verifies zero React/Vite leftovers), and continuity docs to close Stage 1 and prepare Stage 2.
+
+## [0.1.0-stage1] — 2026-12-30 — Stage 1: Foundation, Continuity Docs & CI Pipeline
+**Status:** Implemented but not fully verified (no UE 5.6 runner attached yet).
+
+### Added
+- Restored `Documentation/Project_Continuity/VANTORIS_MASTER_DEVELOPMENT_PROMPT.md` verbatim from commit `3b91ff39e5e137ce90325b17334c902de87942db` (1,788 lines, SHA-256 verified).
+- Created all 14 mandatory project continuity documents under `Documentation/Project_Continuity/`, including `AI_HANDOFF.md`.
+- Created greenfield Unreal Engine 5.6.x project descriptor `VANTORIS.uproject` with lean Android-safe plugin configuration.
+- Created `Source/VANTORIS.Target.cs` and `Source/VANTORISEditor.Target.cs`.
+- Created minimal C++ modules `VantorCore` (`IVantorIdentityProvider`, `FVantorCommand`, `UVantorCommandSubsystem`, `UVantorProfileSubsystem`, `UVantorGameInstance`, core types/faction enum) and `VantorPlatform` (`EVantorQualityTier`, `UVantorPlatformConfigSubsystem`).
+- Created Android-first config files: `Config/DefaultEngine.ini`, `Config/DefaultGame.ini`, `Config/DefaultInput.ini`, `Config/DefaultScalability.ini` (Landscape mandatory, Vulkan + ES 3.2, ASTC, `arm64-v8a`, Nanite/Lumen/VSM disabled for Android).
+- Created `.gitattributes` (Git LFS rules) and updated `.gitignore` for UE5 + Android artifacts (preserving existing ignores).
+- Created `.github/workflows/ue5-android-ci.yml` (automatic free-runner config check + manual `workflow_dispatch` self-hosted UE5 Android build job).
+- Created `Scripts/validate_stage1.py` (structural/JSON/INI/docs validator executed locally).
+
+### Notes / Unchanged
+- Legacy React/Vite starter template files (`package.json`, `bun.lock`, `index.html`, `vite.config.ts`, `tsconfig.json`, `metadata.json`, `.env.example`, `src/`) intentionally left untouched pending explicit user confirmation to remove.
+- GitHub repo `atatali692-beep/Ventoris-c.b` flagged as **public** — must be made **Private** before adding any Fab assets.
+
+## [0.0.1-stage0] — 2026-12-30 — Stage 0: Engineering Plan & Approvals
+**Status:** Completed and verified.
+- Completed technical feasibility study, architecture, UI/UX plan, 16-stage roadmap, and verified UE 5.6 Android requirements & GitHub repo status.
+- Recorded user's 6 explicit approvals for Stage 1.

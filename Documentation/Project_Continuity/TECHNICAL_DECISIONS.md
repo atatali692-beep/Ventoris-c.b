@@ -1,0 +1,17 @@
+# VANTORIS — Technical Decisions Log (ADR)
+
+| ID | Date | Decision | Alternatives Considered | Rationale & Trade-Off |
+| :--- | :--- | :--- | :--- | :--- |
+| **TD-001** | 2026-12-30 | Pin **Unreal Engine 5.6.x** as baseline | UE 5.8, UE 5.9.0 | 5.6 is mature and battle-tested on Android. 5.8/5.9 require separate review & approval before upgrading. |
+| **TD-002** | 2026-12-30 | **Offline single-player first** (AI opponents); zero online services in v1 | Build Supabase/Cloudflare multiplayer early | Cuts infrastructure cost, eliminates network debug overhead during core RTS development; future multiplayer seams preserved. |
+| **TD-003** | 2026-12-30 | **Single persistent rectangular 3D battlefield** per match | Global Earth map + regional streaming | Matches *Red Alert 2* identity, keeps minimap 1:1 with battlefield, slashes Android RAM/storage risk. |
+| **TD-004** | 2026-12-30 | **First-class naval + submarine warfare** designed from foundation | Add naval later as DLC | Avoids painful map/navigation/building grid retrofits; bays, straits, islands, and depth grids baked in from Stage 3. |
+| **TD-005** | 2026-12-30 | **2 asymmetric factions** for v1 on expandable data-driven schema | 3–5 factions immediately | Controls 3D asset/animation/balance workload while proving full multi-faction architecture. |
+| **TD-006** | 2026-12-30 | **Mandatory Landscape orientation** | Portrait or dual orientation | Required for Red Alert 2-style vertical production sidebar + rectangular battlefield + minimap ergonomics. |
+| **TD-007** | 2026-12-30 | **Fixed angled RTS camera default + optional rotation toggle** | Mandatory free 360° camera | Preserves classic spatial readability, simplifies culling/compass/minimap UX; rotation still available in Settings. |
+| **TD-008** | 2026-12-30 | **MCV one-way deploy** in v1 with `bAllowRepack` FSM hook | Full pack-back day 1 | Eliminates queue-cancel/ownership edge cases now while preserving clean future expansion. |
+| **TD-009** | 2026-12-30 | **Disable Nanite, full Lumen, VSM, heavy Chaos, default Single Layer Water on Android** | Force desktop UE5 features | Incompatible or unplayable on mainstream mobile GPUs; replaced with LOD/HISM, baked/CSM lighting, mesh-swap destruction, custom water shader. |
+| **TD-010** | 2026-12-30 | **C++ core + Command Bus (`FVantorCommand`) + Integer/Fixed-Point economy** | Blueprint-heavy game logic | Mobile CPU performance, Git text-diffability for AI Studio workflows, deterministic future multiplayer seam. |
+| **TD-011** | 2026-12-30 | **Self-Hosted / Cloud VM runner** prepared in CI (manual trigger); free runners run only Python checks | Rely on free `ubuntu-latest` for UE5 | Free runners have ~14–45 GB usable SSD vs. 100–250 GB+ required for UE5 + NDK + DDC + cook output. Zero wasted paid CI minutes until provisioned. |
+| **TD-012** | 2026-12-30 | **Remove legacy React/Vite template files** (completed after user approval) | Keep mixed web + UE5 repo | Clean pure UE 5.6 repository with zero unused files. |
+| **TD-013** | 2026-12-30 | **Strict $0 / Free-Only resource policy + Public GitHub repo allowed ONLY for publicly redistributable assets** | Paid assets / private-only default | No paid assets, tools, plugins, or services without explicit approval. Repo may remain **Public** for CC0, CC-BY, MIT, Apache-2.0, OFL, and open-source code. **Fab Standard License raw assets (even free ones) must NOT be committed publicly** unless repo is switched to Private first. |

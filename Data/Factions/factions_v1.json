@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "description": "VANTORIS v1 launch faction definitions (2 distinct factions on an expandable N-faction schema).",
+  "factions": [
+    {
+      "faction_id": "Faction_Vanguard",
+      "display_name": "Vanguard Directorate",
+      "short_description": "Precision strike doctrine emphasizing air mobility, guided munitions, and carrier task forces.",
+      "doctrine_summary": "High-speed armor, superior radar/recon, flexible naval aviation.",
+      "primary_color_hex": "#38BDF8",
+      "accent_color_hex": "#F59E0B",
+      "starting_mcv_id": "Unit_VGD_MCV",
+      "supports_naval_doctrine": true
+    },
+    {
+      "faction_id": "Faction_IronCoalition",
+      "display_name": "Iron Coalition",
+      "short_description": "Heavy siege doctrine emphasizing armored breakthroughs, artillery volume, and submarine warfare.",
+      "doctrine_summary": "Thick composite armor, long-range MLRS, stealth attack submarines.",
+      "primary_color_hex": "#EF4444",
+      "accent_color_hex": "#94A3B8",
+      "starting_mcv_id": "Unit_IRC_MCV",
+      "supports_naval_doctrine": true
+    }
+  ]
+}

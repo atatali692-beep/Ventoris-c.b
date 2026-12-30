@@ -1,0 +1,98 @@
+name: VANTORIS UE5 Android CI
+
+on:
+  push:
+    branches: [ main, "stage/**" ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      run_ue5_android_build:
+        description: "Run UE 5.6 Android BuildCookRun on a self-hosted runner (requires UE5 + NDK + SDK + JDK)"
+        required: false
+        default: false
+        type: boolean
+      build_config:
+        description: "UE5 Android configuration"
+        required: false
+        default: Development
+        type: choice
+        options:
+          - Development
+          - Shipping
+
+permissions:
+  contents: read
+
+jobs:
+  # Lightweight structural & documentation check safe for free GitHub-hosted runners.
+  validate-foundation:
+    name: Validate Project Foundation & Continuity Docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Stage 1, 2 & 3 structural validators
+        run: |
+          python3 Scripts/validate_stage1.py
+          python3 Scripts/validate_stage2.py
+          python3 Scripts/validate_stage3.py
+
+  # Disabled by default to avoid failing or wasting CI minutes when no UE5 runner exists.
+  # Trigger manually ONLY after provisioning a self-hosted runner with:
+  # - Unreal Engine 5.6.x (UE_ROOT)
+  # - Android SDK 34/35 (ANDROID_HOME), NDK r27c (NDKROOT), OpenJDK 17/21 (JAVA_HOME)
+  # - 250+ GB persistent NVMe storage (for Engine + DDC + Cooked output)
+  build-android-ue5:
+    name: Build & Package UE 5.6 Android (Self-Hosted Only)
+    if: github.event_name == 'workflow_dispatch' && inputs.run_ue5_android_build == true
+    runs-on: [ self-hosted, ue5-android ]
+    timeout-minutes: 120
+    env:
+      BUILD_CONFIG: ${{ inputs.build_config }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify required UE5 & Android environment variables
+        shell: bash
+        run: |
+          for var in UE_ROOT ANDROID_HOME NDKROOT JAVA_HOME; do
+            if [ -z "${!var}" ]; then
+              echo "ERROR: Missing required environment variable $var on self-hosted runner."
+              exit 1
+            fi
+          done
+          echo "UE_ROOT=$UE_ROOT"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "NDKROOT=$NDKROOT"
+          echo "JAVA_HOME=$JAVA_HOME"
+
+      - name: Build, Cook & Package Android (ASTC / arm64-v8a)
+        shell: bash
+        run: |
+          "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
+            -project="$PWD/VANTORIS.uproject" \
+            -noP4 \
+            -platform=Android \
+            -cookflavor=ASTC \
+            -clientconfig="$BUILD_CONFIG" \
+            -build -cook -stage -pak -archive \
+            -archivedirectory="$PWD/Build/Android" \
+            -utf8output
+
+      - name: Upload Android build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VANTORIS-Android-${{ inputs.build_config }}
+          path: Build/Android/Android_ASTC/
+          retention-days: 7

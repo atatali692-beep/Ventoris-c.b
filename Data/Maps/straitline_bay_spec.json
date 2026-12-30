@@ -1,0 +1,28 @@
+{
+  "map_id": "Map_Straitline",
+  "display_name": "Straitline Bay",
+  "bounds_cm": {
+    "origin_x": 0,
+    "origin_y": 0,
+    "size_x": 120000,
+    "size_y": 90000,
+    "cell_size": 1000,
+    "sea_level_z": 0
+  },
+  "grid": {
+    "width": 120,
+    "height": 90,
+    "cell_struct_bytes_target": 8
+  },
+  "strategic_features": {
+    "twin_bridges_y_ranges": [[18, 20], [69, 71]],
+    "central_island_x_range": [55, 65],
+    "central_island_y_range": [36, 54],
+    "submarine_deep_trench_depth_m": -18,
+    "shallow_shelf_depth_m": -5,
+    "starting_slots": [
+      { "slot": 0, "label": "West Peninsula", "minimap_uv": [0.12, 0.47] },
+      { "slot": 1, "label": "East Peninsula", "minimap_uv": [0.88, 0.53] }
+    ]
+  }
+}

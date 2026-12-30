@@ -1,0 +1,10 @@
+# VANTORIS — Completed Stages Log
+
+| Stage | Title | Version | Date | Status | Evidence Summary |
+| :---: | :--- | :---: | :---: | :--- | :--- |
+| **0** | Project Definition, Feasibility & Engineering Plan | `v0.0.1` | 2026-12-30 | **Completed and verified** | Full master directive read verbatim from commit `3b91ff3` (1,788 lines); feasibility report, architecture, UI/UX plan, 16-stage roadmap, and 6 explicit user decisions approved. |
+| **1** | Project Foundation, Continuity Docs, Cleanup & CI | `v0.1.1` | 2026-12-30 | **Implemented but not fully verified** *(Stage 1 closed structurally)* | Clean pure-UE 5.6 project scaffold (all React/Vite leftovers removed), `VantorCore` + `VantorPlatform`, Android configs, 15 continuity/license docs (`ASSET_LICENSES.md` included), Git LFS rules, zero-cost CI workflow, and passing `validate_stage1.py`. **UE5 C++ compile & APK/AAB NOT yet executed** (no UE5 environment attached). |
+| **2** | Visual Identity, UI Design System & Game Shell | `v0.2.0` | 2026-12-30 | **Implemented but not fully verified** | Added `VantorUI` module, `VantorUITheme`, `UVantorLocalIdentitySubsystem`, `UVantorSettingsSubsystem`, `UVantorUIFlowSubsystem`, `AVantorMenuGameMode`, programmatic `UVantorShellRootWidget` (all 9 screens + 56dp touch buttons + honest In-Development gate), and 2-faction / 2-map JSON schemas. `validate_stage1.py` & `validate_stage2.py` pass; **UE5 compile, 3D menu `.umap`, OFL font import, and Android touch test NOT yet executed.** |
+| **3** | 3D Battlefield Prototype, Water & RTS Camera | `v0.3.0` | 2026-12-30 | **Implemented but not fully verified** | Added `VantorWorld` (8-byte cell grid, `VantorMinimapMath`, `AVantorWaterSurfaceActor`, `AVantorBattlefieldProtoActor` HISM builder), `VantorInputCamera` (`AVantorRTSCameraPawn`, `UVantorTouchCameraComponent`), `Shaders/VantorMobileWater.hlsl`, `straitline_bay_spec.json`, and `validate_stage3.py` (BFS connectivity, wave sync, UV round-trip PASS). **UE5 compile, GPU water/HISM render & device touch NOT yet executed.** |
+
+*Rule: Never move a stage to "Completed and verified" for runtime/build claims without actual executed compilation/device test logs.*

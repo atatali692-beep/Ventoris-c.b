@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "description": "VANTORIS v1 single-battlefield rectangular RTS map descriptors (minimap 1:1 with map).",
+  "maps": [
+    {
+      "map_id": "Map_Straitline",
+      "display_name": "Straitline Bay",
+      "environment_summary": "Coastal peninsula split by a navigable strait, twin bridge choke points, central island, hills, and deep submarine trench.",
+      "max_players": 2,
+      "map_size_meters_x": 1200,
+      "map_size_meters_y": 900,
+      "has_navigable_sea": true,
+      "has_submarine_depth": true,
+      "biome": "TemperateCoastal"
+    },
+    {
+      "map_id": "Map_IronHarbor",
+      "display_name": "Iron Harbor",
+      "environment_summary": "Industrial port complex with sheltered naval basins, defensive cliffs, rail roads, and contested offshore ore islands.",
+      "max_players": 4,
+      "map_size_meters_x": 1400,
+      "map_size_meters_y": 1000,
+      "has_navigable_sea": true,
+      "has_submarine_depth": true,
+      "biome": "IndustrialHarbor"
+    }
+  ]
+}

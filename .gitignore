@@ -1,8 +1,36 @@
-node_modules/
-build/
-dist/
-coverage/
+# OS & Editor temporary files
 .DS_Store
+Thumbs.db
 *.log
 .env*
-!.env.example
+
+# Unreal Engine 5 generated artifacts & caches
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+.vs/
+.idea/
+.vscode/
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+*.xcodeproj
+*.xcworkspace
+
+# Android build outputs & signing secrets (NEVER commit keystores)
+*.apk
+*.aab
+*.jks
+*.keystore
+local.properties
+.gradle/
+
+# Python caches
+__pycache__/
+*.py[cod]
+
