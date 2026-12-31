@@ -14,5 +14,9 @@
 - **Water:** `Single Layer Water` disabled; custom `Shaders/VantorMobileWater.hlsl` wave constants synced exactly with `AVantorWaterSurfaceActor::SampleWaveHeightCm()`.
 - **Camera:** Fixed angled default (`-52°` pitch, `0°` yaw), bounds clamped, 1:1 minimap UV jump, optional rotation gated by `UVantorSettingsSubsystem` (`TD-007`).
 
+## Free GitHub-Hosted CI Status (Updated 2026-12-30)
+- **Workflow:** `.github/workflows/ue5-android-ci.yml` now targets **free `ubuntu-latest` ONLY** (zero `self-hosted`).
+- **APK Status:** **NO APK generated yet** — workflow could not be triggered from this AI Studio container (no GitHub push credentials) and requires free Epic-linked **`GHCR_PAT`** secret on GitHub plus live verification of disk space and `Engine/Binaries/Android` inside `ghcr.io/epicgames/unreal-engine:dev-slim-5.6`.
+
 ## Next Approved Stage (DO NOT Start Without User Approval)
 - **Stage 4 — RTS Unit Selection, Touch Conflict-Prevention Router & Command Execution Bus**

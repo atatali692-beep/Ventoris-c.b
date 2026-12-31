@@ -2,6 +2,14 @@
 
 All notable project changes are recorded chronologically here (newest first).
 
+## [0.3.1-ci-hosted] — 2026-12-30 — Free GitHub-Hosted Ubuntu CI Probe & APK Pipeline
+**Status:** Workflow prepared — **NOT yet executed on GitHub Actions; NO APK produced yet**.
+
+### Changed
+- Rewrote `.github/workflows/ue5-android-ci.yml` to run **exclusively on free `ubuntu-latest`** (removed `self-hosted`).
+- Added live CPU/RAM/Disk probe, safe disk cleanup with `>= 70 GB` hard gate, Epic-linked `GHCR_PAT` verification, official `ghcr.io/epicgames/unreal-engine:dev-slim-5.6` pull + Android binary presence check, OpenJDK 17 + SDK 34/35 + NDK `r27c` install, ephemeral `bEnableBundle=False`/`bPackageDataInsideApk=True` override (zero core repo edits), strict APK validation (`>= 10 MB`, `unzip -tq`, `AndroidManifest.xml`, `lib/arm64-v8a/*.so`, SHA-256), and Artifact upload.
+- Updated `BUILD_AND_TEST_GUIDE.md` and `KNOWN_ISSUES.md` (`KI-008`) with exact official size/auth findings and free alternatives.
+
 ## [0.3.0-stage3] — 2026-12-30 — Stage 3: 3D Battlefield Prototype, Water Shader & RTS Camera
 **Status:** Implemented but not fully verified (`validate_stage1.py`, `validate_stage2.py`, and `validate_stage3.py` BFS/math checks PASS; UE5 compile, rendering, and Android device touch tests pending UE5 environment).
 

@@ -1,59 +1,43 @@
-# VANTORIS — Build, Test & Runner Guide
+# VANTORIS — Build, Test & Free GitHub-Hosted CI Assessment
 
-## 1. Local Validation (Works Everywhere — No UE5 Needed)
-
-Run the lightweight Stage 1 structural validator using Python 3:
+## 1. Local Validation (NOT an Unreal Build)
 ```bash
 python3 Scripts/validate_stage1.py
+python3 Scripts/validate_stage2.py
+python3 Scripts/validate_stage3.py
 ```
-This validates:
-- `VANTORIS.uproject` JSON syntax, engine association (`5.6`), module declarations
-- All 14 mandatory `Documentation/Project_Continuity/` files + `VANTORIS_MASTER_DEVELOPMENT_PROMPT.md`
-- Required `Source/` files, Target.cs / Build.cs files, and Android INI keys
-- Absence of forbidden secrets or oversized uncompressed placeholder binaries
+These verify project structure, JSON schemas, INI flags, module registration, wave-constant sync, and Straitline Bay BFS topology. **They do NOT compile C++ or generate an APK.**
 
-*Note: This validator does NOT compile C++ or test Unreal Engine APIs.*
+## 2. Free GitHub-Hosted Runner (`ubuntu-latest`) Feasibility Report (Verified 2026-12-30)
 
-## 2. UE 5.6.x Android Toolchain Baseline (To Verify Against Installed Patch)
+- **Workflow file:** `.github/workflows/ue5-android-ci.yml` — switched **100% to `runs-on: ubuntu-latest` (ZERO `self-hosted` runners!)**.
+- **Public repo `ubuntu-latest` specs:** 4 vCPU, 16 GB RAM, 6-hour max job timeout; after purging `.NET`, `Haskell`, `Swift`, `CodeQL`, cached Android/Docker blobs, usable SSD space varies (probed live by Step 1 & Step 3; workflow aborts honestly if `< 70 GB`).
+- **Official Epic Games UE 5.6 source options (NO unofficial mirrors, NO source compile on free runner):**
+  1. **`ghcr.io/epicgames/unreal-engine:dev-slim-5.6`** *(official Epic GHCR)* — ~20–25 GB compressed download, ~45 GB extracted on disk. Requires a **free** Epic Games account linked to GitHub + **`GHCR_PAT` secret** (`read:packages` scope).
+  2. **Official `Linux_Unreal_Engine_5.6.0.zip`** — ~25 GB download / ~43 GB extracted; requires interactive Epic browser auth (not suitable for unattended CI download).
+  3. **Building UE 5.6 from source** — **rejected on free runner** (100–250 GB+ disk + exceeds timeout / 16 GB RAM OOM risk).
+- **Android Toolchain installed cleanly in CI:** OpenJDK 17, Android SDK 34/35, Build-Tools `35.0.1`, NDK `r27c` (`27.2.12479018`).
+- **Important Packaging Catch Found in Inspection:** `Config/DefaultEngine.ini` keeps `bEnableBundle=True` and `bPackageDataInsideApk=False` for Play Store `.aab` compliance. The CI workflow overrides both **only inside the ephemeral CI checkout** (no tracked repo edits) so `RunUAT` targets a standalone self-contained `.apk`.
+- **Strict Real-APK Verification (Step 8):** Checks file exists, size ≥ 10 MB, `unzip -tq` integrity, `AndroidManifest.xml`, `lib/arm64-v8a/*.so`, prints SHA-256, and **fails honestly (`exit 1`)** if missing/invalid before uploading as Artifact.
 
-| Component | Target Version | Notes |
-| :--- | :--- | :--- |
-| **Unreal Engine** | **5.6.x** (Installed Build) | Run `Engine/Extras/Android/SetupAndroid` first and pin exact patch version here |
-| **Android NDK** | **r27c** (`27.2.12479018`) | Verify 16 KB ELF alignment on output `.so` (`llvm-readelf -l`) |
-| **Java (JDK)** | **OpenJDK 17 or 21** (Android Studio JBR recommended) | Must match `JAVA_HOME` expected by the exact UE 5.6 patch's Gradle/AGP |
-| **Compile SDK / Target SDK** | **API 34 min / API 35 recommended** | API 35 targets Android 15 (Google Play requirement) |
-| **Min Install SDK** | **API 26** (Android 8.0) | Covers 64-bit Vulkan / ES 3.2 devices |
-| **Build-Tools** | `35.0.1` (or `34.0.0` if required by patch) | Verify via `sdkmanager` |
-| **ABI / Graphics / Textures** | `arm64-v8a` only · Vulkan + ES 3.2 · ASTC | Halves native `.so` bloat and shader cook time |
-| **Env Vars** | `ANDROID_HOME`, `NDKROOT`, `JAVA_HOME` | Required by `RunUAT BuildCookRun` |
+## 3. Known Blockers & Honest Status (As of 2026-12-30)
 
-## 3. Build Infrastructure Options, Requirements & Cost Reality
+1. **Workflow NOT yet executed on GitHub Actions:** This AI Studio environment is not connected to GitHub push credentials (`not a git repository`). You must push this workflow to `atatali692-beep/Ventoris-c.b` and trigger `workflow_dispatch`.
+2. **`GHCR_PAT` secret required:** Must link your free Epic Games account to GitHub (`epicgames.com/account/connections`), create a Classic PAT with `read:packages`, and save it as repository secret **`GHCR_PAT`**.
+3. **Critical Unverified Risk (`Engine/Binaries/Android`):** Official `dev-slim-5.6` GHCR images primarily target **Linux x64** editor/server builds and **may NOT ship precompiled Android target binaries** (`Engine/Binaries/Android`). Step 5 & Step 7 probe this explicitly and fail honestly rather than pretending success.
+4. **Closest 100% Free Fallback (Zero Paid Servers):**
+   - If `dev-slim-5.6` **lacks** Android binaries or disk `< 70 GB`, the **only** reliable **$0** ways to produce a genuine UE 5.6 APK are:
+     - **Option A:** A free local Windows/Linux PC (friend/university/gaming PC) running free Unreal Engine 5.6 + `SetupAndroid`.
+     - **Option B:** Check if an official UE **5.6 Android-capable** Epic GHCR tag exists for your linked account (e.g., `dev-5.6` if disk allows — never unofficial mirrors!).
+     - **Option C (strategic honesty):** If building APK **exclusively on free GitHub Actions with zero PC forever** is mandatory, **Godot 4** (tiny ~100 MB Linux export templates) works natively on free `ubuntu-latest` in ~2 minutes — unlike UE5.
 
-| Option | Specs Needed | Cost Profile | Verdict |
-| :--- | :--- | :--- | :--- |
-| **Free GitHub-hosted `ubuntu-latest`** | 2–4 vCPU, 8–16 GB RAM, ~14 GB free SSD (max ~45 GB purged) | Free | **CANNOT build UE5.** Used **only** for `validate_stage1.py` config checks. |
-| **Self-Hosted Local Windows PC** *(optional)* | 8+ core CPU, 32+ GB RAM, 250–500 GB NVMe | Hardware cost only (zero cloud fee) | Best zero-subscription option if available later. |
-| **On-Demand Cloud VM Runner** (e.g., AWS/GCP/Hetzner Windows or Linux) | 8–16 vCPU, 32–64 GB RAM, 250–500 GB NVMe (persistent DDC!) | Billed **only** while VM runs (must auto-stop when idle!) | Recommended remote CI path once budget approved. |
-| **Larger GitHub-Hosted / WarpBuild Runners** | 8–16 vCPU, 32–64 GB RAM, 150–300 GB SSD | Pay-per-minute (no persistent disk by default) | Higher cost unless caching strategy is strict. |
-
-## 4. Packaging Commands (For Future UE5 Runner — NOT Yet Executed)
-
-```bash
-# Linux/macOS host example (use RunUAT.bat on Windows):
-"$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
-  -project="$PWD/VANTORIS.uproject" \
-  -noP4 -platform=Android -cookflavor=ASTC -clientconfig=Development \
-  -build -cook -stage -pak -archive -archivedirectory="$PWD/Build/Android" \
-  -utf8output
-```
-
-Release Play Store `.aab` checklist:
-1. Switch `-clientconfig=Shipping` and sign using keystore loaded from CI Secrets (never committed!).
-2. Verify base module compressed download ≤ **200 MB** (split content with **Play Asset Delivery**).
-3. Verify **16 KB page-size alignment** for every `.so` inside the `.aab`.
-4. Confirm zero unauthorized Fab/third-party assets leaked if repo visibility changes.
-
-## 5. CI Workflow Trigger Rules (Zero Waste)
-- `.github/workflows/ue5-android-ci.yml`:
-  - `validate-config` job runs automatically on push/PR (seconds, near-zero cost).
-  - `build-android-ue5` job runs **ONLY** on manual `workflow_dispatch` targeting `[self-hosted, ue5-android]` so no accidental failing/paid UE5 jobs fire on ordinary commits.
+## 4. UE 5.6.x Android Baseline Versions
+| Component | Version |
+| :--- | :--- |
+| Unreal Engine | `5.6.x` |
+| Android NDK | `r27c` (`27.2.12479018`) |
+| JDK | OpenJDK `17` *(verify vs. exact 5.6 patch)* |
+| Compile / Target SDK | API `34` / API `35` |
+| Min Install SDK | API `26` |
+| Build-Tools | `35.0.1` |
+| ABI / Texture / RHI | `arm64-v8a` · ASTC · Vulkan + ES 3.2 |

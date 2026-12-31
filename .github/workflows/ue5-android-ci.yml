@@ -1,4 +1,4 @@
-name: VANTORIS UE5 Android CI
+name: VANTORIS UE5 Android Free CI
 
 on:
   push:
@@ -7,10 +7,10 @@ on:
     branches: [ main ]
   workflow_dispatch:
     inputs:
-      run_ue5_android_build:
-        description: "Run UE 5.6 Android BuildCookRun on a self-hosted runner (requires UE5 + NDK + SDK + JDK)"
+      attempt_apk_build:
+        description: "Attempt official UE 5.6 Android APK build on free GitHub-hosted ubuntu-latest (requires Epic-linked GHCR_PAT secret)"
         required: false
-        default: false
+        default: true
         type: boolean
       build_config:
         description: "UE5 Android configuration"
@@ -20,14 +20,19 @@ on:
         options:
           - Development
           - Shipping
+      ue_image_tag:
+        description: "Official Epic GHCR image tag (must be an official tag from ghcr.io/epicgames/unreal-engine)"
+        required: false
+        default: dev-slim-5.6
+        type: string
 
 permissions:
   contents: read
 
 jobs:
-  # Lightweight structural & documentation check safe for free GitHub-hosted runners.
+  # Job 1: Lightweight structural & math checks (NOT proof of Unreal build!)
   validate-foundation:
-    name: Validate Project Foundation & Continuity Docs
+    name: Validate Project Structure & Math (Python Only)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -39,60 +44,170 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run Stage 1, 2 & 3 structural validators
+      - name: Run Stage 1, 2 & 3 validators (NOT an Unreal Build)
         run: |
           python3 Scripts/validate_stage1.py
           python3 Scripts/validate_stage2.py
           python3 Scripts/validate_stage3.py
 
-  # Disabled by default to avoid failing or wasting CI minutes when no UE5 runner exists.
-  # Trigger manually ONLY after provisioning a self-hosted runner with:
-  # - Unreal Engine 5.6.x (UE_ROOT)
-  # - Android SDK 34/35 (ANDROID_HOME), NDK r27c (NDKROOT), OpenJDK 17/21 (JAVA_HOME)
-  # - 250+ GB persistent NVMe storage (for Engine + DDC + Cooked output)
-  build-android-ue5:
-    name: Build & Package UE 5.6 Android (Self-Hosted Only)
-    if: github.event_name == 'workflow_dispatch' && inputs.run_ue5_android_build == true
-    runs-on: [ self-hosted, ue5-android ]
-    timeout-minutes: 120
+  # Job 2: Free GitHub-hosted Ubuntu runner probe + official Epic GHCR UE 5.6 Android APK build attempt.
+  # Zero self-hosted runners, zero paid services, zero unofficial engine mirrors, zero source builds.
+  build-android-apk-hosted:
+    name: Attempt Real UE 5.6 APK Build (Free ubuntu-latest)
+    if: github.event_name == 'workflow_dispatch' && inputs.attempt_apk_build == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
     env:
+      UE_IMAGE: ghcr.io/epicgames/unreal-engine:${{ inputs.ue_image_tag }}
       BUILD_CONFIG: ${{ inputs.build_config }}
+      NDK_VERSION: "27.2.12479018" # r27c
+      MIN_FREE_GB: "70"
+      GHCR_PAT: ${{ secrets.GHCR_PAT }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           lfs: true
 
-      - name: Verify required UE5 & Android environment variables
-        shell: bash
+      - name: 1. Probe runner hardware BEFORE cleanup (CPU / RAM / Disk)
         run: |
-          for var in UE_ROOT ANDROID_HOME NDKROOT JAVA_HOME; do
-            if [ -z "${!var}" ]; then
-              echo "ERROR: Missing required environment variable $var on self-hosted runner."
-              exit 1
-            fi
-          done
-          echo "UE_ROOT=$UE_ROOT"
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "NDKROOT=$NDKROOT"
-          echo "JAVA_HOME=$JAVA_HOME"
+          echo "=== RUNNER HARDWARE (BEFORE CLEANUP) ==="
+          echo "CPU cores: $(nproc)"
+          free -h
+          df -h
 
-      - name: Build, Cook & Package Android (ASTC / arm64-v8a)
-        shell: bash
+      - name: 2. Verify official Epic GHCR authentication secret exists
         run: |
-          "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
-            -project="$PWD/VANTORIS.uproject" \
-            -noP4 \
-            -platform=Android \
-            -cookflavor=ASTC \
-            -clientconfig="$BUILD_CONFIG" \
-            -build -cook -stage -pak -archive \
-            -archivedirectory="$PWD/Build/Android" \
-            -utf8output
+          if [ -z "${GHCR_PAT:-}" ]; then
+            echo "::error::MISSING SECRET GHCR_PAT. Cannot pull official Epic Games image ($UE_IMAGE) without an Epic-linked GitHub PAT having read:packages scope."
+            echo "How to configure (free):"
+            echo "  1. Create/use a free Epic Games account and accept the Unreal Engine EULA."
+            echo "  2. Link that Epic Games account to your GitHub account (epicgames.com/account/connections)."
+            echo "  3. Create a GitHub Classic PAT with 'read:packages' scope."
+            echo "  4. Add it to this repo: Settings -> Secrets and variables -> Actions -> GHCR_PAT."
+            exit 1
+          fi
+          echo "GHCR_PAT secret is present (value hidden)."
 
-      - name: Upload Android build artifact
+      - name: 3. Reclaim free disk space on ubuntu-latest (remove unused toolchains)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell /usr/share/swift /usr/local/lib/node_modules /opt/hostedtoolcache/CodeQL || true
+          sudo rm -rf /usr/local/lib/android || true
+          sudo docker system prune -af --volumes || true
+          echo "=== DISK SPACE AFTER CLEANUP ==="
+          df -h
+          FREE_GB=$(df -BG / | awk 'NR==2 {gsub(/G/,"",$4); print $4}')
+          echo "Available root disk: ${FREE_GB} GB (minimum required: ${MIN_FREE_GB} GB)"
+          if [ "$FREE_GB" -lt "$MIN_FREE_GB" ]; then
+            echo "::error::INSUFFICIENT DISK SPACE (${FREE_GB} GB < ${MIN_FREE_GB} GB required for official UE 5.6 image + Android SDK/NDK + cook output). Refusing to build UE5 from source."
+            exit 1
+          fi
+
+      - name: 4. Log in to official Epic Games GHCR and pull UE 5.6 image
+        run: |
+          echo "$GHCR_PAT" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          echo "Pulling official image: $UE_IMAGE"
+          if ! docker pull "$UE_IMAGE"; then
+            echo "::error::Failed to pull official image $UE_IMAGE. Verify your GitHub account is linked to Epic Games, GHCR_PAT has read:packages, and tag '${{ inputs.ue_image_tag }}' exists."
+            exit 1
+          fi
+          df -h
+
+      - name: 5. Verify Unreal Engine binary & Android target support inside image
+        run: |
+          docker run --rm "$UE_IMAGE" bash -lc '
+            echo "UE_ROOT check:"
+            ls -la /home/ue4/UnrealEngine/Engine/Build/BatchFiles/RunUAT.sh
+            echo "Android platform files check:"
+            find /home/ue4/UnrealEngine/Engine/Platforms/Android -maxdepth 3 2>/dev/null || true
+            ls -d /home/ue4/UnrealEngine/Engine/Binaries/Android 2>/dev/null || echo "WARNING: Engine/Binaries/Android NOT found in this image!"
+            ls -d /home/ue4/UnrealEngine/Engine/Intermediate/Build/Android 2>/dev/null || true
+          '
+
+      - name: 6. Install official Android SDK 34/35, NDK r27c & OpenJDK 17 on host
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq openjdk-17-jdk unzip curl
+          export JAVA_HOME="/usr/lib/jvm/java-17-openjdk-amd64"
+          export ANDROID_HOME="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$RUNNER_TEMP/cmdtools.zip"
+          unzip -q "$RUNNER_TEMP/cmdtools.zip" -d "$ANDROID_HOME/cmdline-tools"
+          mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+          rm -f "$RUNNER_TEMP/cmdtools.zip"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" \
+            "platforms;android-34" \
+            "platforms;android-35" \
+            "build-tools;35.0.1" \
+            "ndk;${NDK_VERSION}"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "NDKROOT=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          df -h
+
+      - name: 7. Compile, Cook & Package real Android APK via RunUAT (NO tracked repo edits)
+        run: |
+          # Config/DefaultEngine.ini keeps bEnableBundle=True & bPackageDataInsideApk=False for Play Store AAB.
+          # Override strictly inside the ephemeral CI checkout copy so RunUAT packages a standalone self-contained .apk.
+          mkdir -p "$GITHUB_WORKSPACE/Build/Android" "$GITHUB_WORKSPACE/Intermediate" "$GITHUB_WORKSPACE/Saved" "$GITHUB_WORKSPACE/Binaries"
+          chmod -R a+rwX "$GITHUB_WORKSPACE/Build" "$GITHUB_WORKSPACE/Intermediate" "$GITHUB_WORKSPACE/Saved" "$GITHUB_WORKSPACE/Binaries" "$GITHUB_WORKSPACE/Config"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/project" \
+            -v "$ANDROID_HOME:/android-sdk" \
+            -v "$JAVA_HOME:/java-home:ro" \
+            -e ANDROID_HOME=/android-sdk \
+            -e NDKROOT=/android-sdk/ndk/${NDK_VERSION} \
+            -e NDK_ROOT=/android-sdk/ndk/${NDK_VERSION} \
+            -e JAVA_HOME=/java-home \
+            -e BUILD_CONFIG="$BUILD_CONFIG" \
+            "$UE_IMAGE" bash -lc '
+              set -euo pipefail
+              if [ ! -d /home/ue4/UnrealEngine/Engine/Binaries/Android ]; then
+                echo "::error::Official image lacks precompiled Android target binaries (Engine/Binaries/Android)."
+                echo "This means the selected official GHCR image is Linux-only and cannot package Android APKs without building the engine."
+                exit 1
+              fi
+              sed -i "s/^bEnableBundle=True/bEnableBundle=False/" /project/Config/DefaultEngine.ini
+              sed -i "s/^bPackageDataInsideApk=False/bPackageDataInsideApk=True/" /project/Config/DefaultEngine.ini
+              /home/ue4/UnrealEngine/Engine/Build/BatchFiles/RunUAT.sh BuildCookRun \
+                -project=/project/VANTORIS.uproject \
+                -noP4 \
+                -platform=Android \
+                -cookflavor=ASTC \
+                -clientconfig="$BUILD_CONFIG" \
+                -build -cook -stage -pak -package -archive \
+                -archivedirectory=/project/Build/Android \
+                -utf8output
+            '
+
+      - name: 8. Strictly verify produced APK (fail honestly if missing or invalid)
+        run: |
+          APK_PATH=$(find "$GITHUB_WORKSPACE/Build/Android" -type f -name "*.apk" | head -n 1 || true)
+          if [ -z "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
+            echo "::error::NO APK PRODUCED. Build did not generate a valid .apk file."
+            ls -laR "$GITHUB_WORKSPACE/Build/Android" || true
+            exit 1
+          fi
+          SIZE_BYTES=$(stat -c%s "$APK_PATH")
+          SIZE_MB=$((SIZE_BYTES / 1024 / 1024))
+          echo "Found APK: $APK_PATH (${SIZE_MB} MB / ${SIZE_BYTES} bytes)"
+          if [ "$SIZE_MB" -lt 10 ]; then
+            echo "::error::APK is suspiciously small (${SIZE_MB} MB < 10 MB). Failing honestly."
+            exit 1
+          fi
+          echo "Checking ZIP integrity..."
+          unzip -tq "$APK_PATH"
+          echo "Checking AndroidManifest.xml and arm64-v8a native library..."
+          unzip -l "$APK_PATH" | grep -E "AndroidManifest\.xml|lib/arm64-v8a/.*\.so"
+          sha256sum "$APK_PATH"
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
+
+      - name: 9. Upload verified APK as GitHub Actions Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VANTORIS-Android-${{ inputs.build_config }}
-          path: Build/Android/Android_ASTC/
+          name: VANTORIS-Android-APK-${{ inputs.build_config }}
+          path: ${{ env.APK_PATH }}
+          if-no-files-found: error
           retention-days: 7
