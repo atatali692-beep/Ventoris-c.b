@@ -2,6 +2,15 @@
 
 All notable project changes are recorded chronologically here (newest first).
 
+## [0.3.8-ci-option-a-probe] — 2026-12-30 — Conclusive Proof: Zero Android Target Binaries or Intermediates in `dev-slim-5.6`
+**Status:** **Executed & verified** (`run 52887087510` / `job 163729908863`, commit `7f96acd`) — **NO engine/APK build; NO APK produced yet**.
+- Read-only `dev-slim-5.6` probe (`UE 5.6.1`, `Changelist 44394996`, `CompatibleChangelist 43139311`, `IsPromotedBuild: 1`):
+  - `Engine/Binaries/Android=no`, `Engine/Intermediate/Build/Android=no` (`0` files).
+  - `Engine/Intermediate/Build/*` = `[BuildRules, Linux, SourceFileCache.bin]` (Linux host only).
+  - `Engine/Plugins/**/Binaries/Android=0`, `Engine/Plugins/**/Intermediate/Build/Android=0`, `plugins_android_files=0`, `Engine/Build/Receipts/*Android*=0`, `Engine/Platforms/Android=52K` (`[Plugins,]`).
+- `UBT ValidatePlatforms -AllPlatforms` (`rc=0`) confirmed `Android: VALID`, `Linux: VALID`, `LinuxArm64: VALID`; `UBT QueryTargets` (`rc=0`) reported `targets=10`.
+- `BuildMode.cs` scan confirmed `-SkipBuild` and `-WriteOutdatedActions=`; dry-check skipped safely (could not prove return-before-`ExecuteActionsAsync`, zero compile risk). Zero VANTORIS project files modified.
+
 ## [0.3.7-ci-dotnet-x64] — 2026-12-30 — Verified `UBT ValidatePlatforms` (`Android VALID`, `rc=0`)
 **Status:** **Executed & verified** (`run 52884176373` / `job 163720078685`, commit `cfcbca1`) — **NO engine/APK build; NO APK produced yet**.
 - Confirmed `arch=x86_64`, selected `Engine/Binaries/ThirdParty/DotNet/8.0.300/linux-x64/dotnet`.

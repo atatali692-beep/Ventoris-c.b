@@ -15,19 +15,23 @@
 - **Camera:** Fixed angled default (`-52°` pitch, `0°` yaw), bounds clamped, 1:1 minimap UV jump, optional rotation gated by `UVantorSettingsSubsystem` (`TD-007`).
 
 ## Free GitHub-Hosted CI Status (Updated 2026-12-30)
-- **Workflow (`v0.3.7-ci-dotnet-x64`):** `.github/workflows/ue5-android-ci.yml` targets **free `ubuntu-latest` ONLY** (zero `self-hosted`, **NO `docker pull` for `dev-5.6`**, **NO `Setup.sh` execution**, **NO engine/APK build**).
-- **Latest Verified Run (`52884176373`, job `163720078685`, commit `cfcbca1`, event `push`):**
+- **Workflow (`v0.3.8-ci-option-a-probe`):** `.github/workflows/ue5-android-ci.yml` targets **free `ubuntu-latest` ONLY** (zero `self-hosted`, **NO `docker pull` for `dev-5.6`**, **NO `Setup.sh`**, **NO engine/APK build**).
+- **Latest Verified Run (`52887087510`, job `163729908863`, commit `7f96acd`, event `push`):**
   - `Validate Project Structure & Math (Python Only)`: **`success`**.
-  - **DotNet fix verified:** `arch=x86_64`, `selected=.../DotNet/8.0.300/linux-x64/dotnet`.
-  - **`UBT ValidatePlatforms -AllPlatforms` (`rc=0`) — REAL OUTPUT:**
-    - **`Android: VALID`** · **`Linux: VALID`** · **`LinuxArm64: VALID`**
-    - `Win64: INVALID` · `Mac: INVALID` · `IOS: INVALID` · `TVOS: INVALID` · `VisionOS: INVALID`
-  - **Still stopped at our guard (no engine/APK build run):** `Official dev-slim-5.6 lacks precompiled Android target binaries (Engine/Binaries/Android).`
+  - **Conclusive Android Binary/Intermediate Probe (`dev-slim-5.6`, `UE 5.6.1`, `Changelist 44394996`, `CompatibleChangelist 43139311`, `IsPromotedBuild: 1`):**
+    - `Engine/Binaries/Android`: **`no`** · `Engine/Intermediate/Build/Android`: **`no`** (`0` files).
+    - `Engine/Intermediate/Build/*`: **`[BuildRules, Linux, SourceFileCache.bin]`** (**Linux host ONLY**).
+    - `Engine/Plugins/**/Binaries/Android`: **`0`** · `Engine/Plugins/**/Intermediate/Build/Android`: **`0`** · `Engine/Plugins/**/Android/*` files: **`0`**.
+    - `Engine/Build/Receipts/*Android*`: **`0`** · `Engine/Platforms/Android`: **`52K`** (`[Plugins,]` metadata only).
+    - `Engine/Binaries/Linux/Android`: 17 host-side Linux x64 `.so`/`.modules` files only.
+  - **UBT Probes (`8.0.300/linux-x64/dotnet` on `x86_64`):**
+    - `UBT ValidatePlatforms -AllPlatforms` (`rc=0`): **`Android: VALID`**, `Linux: VALID`, `LinuxArm64: VALID` (others `INVALID`).
+    - `UBT QueryTargets` (`rc=0`): **`targets=10`** (`Written /probe/vantoris_targets.json`).
+    - `BuildMode.cs` scan confirmed `-SkipBuild` and `-WriteOutdatedActions=` exist; dry-check skipped safely (could not prove return-before-`ExecuteActionsAsync`, zero compile risk).
   - **Manifest proof (NO `dev-5.6` pull):** `dev-5.6` (`26.62 GB`, 31 layers) adds only `DebugSymbols` + `TemplatesAndSamples` (`+7.41 GB`) over `dev-slim-5.6` (`19.22 GB`, 29 layers).
-  - **`dev-slim-5.6` contents:** `installed_build=yes [UE_5.6]`, `engine_source=yes`, `binaries_android=no`, `platforms_android=yes`, `editor_cmd=yes`, `linux_android_bins=1 [Android,]` (17 host-side `.so`/`.modules` files), `ubt_dll=yes`, `ue_size=46G`, `setup_sh=no`, `gpf_sh=no`, `commit_gitdeps_xml=no`, `setup_android_sh=no`.
   - **Official UE 5.6 `Android_SDK.json`:** `MainVersion=r27c` (`27.2.12479018`), `MinVersion=r25b`, `MaxVersion=r29`, `AutoSDKDirectory=-28`, `platforms=android-34`, `build-tools=35.0.1`, `cmake=3.22.1`.
-- **Honest Distinction:** `##PlatformValidate: Android VALID` proves **UE 5.6 UBT accepts our Android SDK/NDK/JDK toolchain** — it does **NOT** yet prove `Engine/Binaries/Android` or `Engine/Intermediate/Build/Android` exists or that packaging succeeds without compiling engine targets.
-- **APK Status:** **NO APK generated yet** — awaiting user decision whether to run one fast read-only check on `Engine/Intermediate/Build/Android` + `UnrealBuildTool VANTORIS Android` dry-check/action-count (no full engine build) or move to a local UE 5.6 PC build node.
+- **Final Verdict:** **Neither `dev-slim-5.6` nor `dev-5.6` contains precompiled Android engine binaries, intermediates, plugin binaries, or receipts.** `ubuntu-latest` free runners cannot produce a real UE 5.6 APK without compiling UE5 from source (exceeds 4 vCPU / 16 GB RAM free runner limits).
+- **APK Status:** **NO APK generated yet** — awaiting user approval to switch CI pull to manual-only (`workflow_dispatch`) and resume **Stage 4** (with APK packaging on a free local PC with UE 5.6 + `NDK r27c` + `android-34` + `build-tools 35.0.1` + `cmake 3.22.1`).
 
 ## Next Approved Stage (DO NOT Start Without User Approval)
 - **Stage 4 — RTS Unit Selection, Touch Conflict-Prevention Router & Command Execution Bus**

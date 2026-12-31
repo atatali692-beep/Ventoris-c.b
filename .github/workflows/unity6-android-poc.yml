@@ -1,0 +1,144 @@
+name: VANTORIS Unity 6 Android POC
+
+on:
+  workflow_dispatch:
+    inputs:
+      verify_docker_only:
+        description: "Check Unity 6 Android Docker image size & pull ONLY (set false once UNITY_LICENSE secrets are configured to build the real APK)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unity6-android-poc:
+    name: Unity 6 Android APK POC (Free ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      UNITY_IMAGE: unityci/editor:ubuntu-6000.0.87f1-android-4.0.0
+      UNITY_PROJECT_PATH: Unity6_POC
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: 1. Check Unity Personal license secrets & runner hardware (zero secret exposure)
+        id: check
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          set +x
+          HAS_LIC="no"
+          if [ -n "${UNITY_LICENSE:-}" ] && [ -n "${UNITY_EMAIL:-}" ] && [ -n "${UNITY_PASSWORD:-}" ]; then
+            HAS_LIC="yes"
+          fi
+          echo "has_license=$HAS_LIC" >> "$GITHUB_OUTPUT"
+          echo "CPU: $(nproc)"
+          free -h
+          df -h
+          echo "::notice::Unity 6 POC check: image=$UNITY_IMAGE, has_license_secrets=$HAS_LIC, verify_docker_only=${{ inputs.verify_docker_only }}"
+
+      - name: 2. Free safe disk space on ubuntu-latest
+        run: |
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /opt/ghc \
+            /usr/local/share/powershell \
+            /usr/share/swift \
+            /usr/local/lib/node_modules \
+            /usr/local/share/boost \
+            /usr/local/share/chromium \
+            /usr/local/aws-cli \
+            /usr/lib/google-cloud-sdk \
+            /opt/az \
+            /opt/hostedtoolcache/CodeQL \
+            /opt/hostedtoolcache/go \
+            /opt/hostedtoolcache/Ruby \
+            /opt/hostedtoolcache/Java_* \
+            /opt/hostedtoolcache/node \
+            /usr/share/doc \
+            /usr/share/man || true
+          sudo apt-get clean || true
+          sudo docker system prune -af --volumes || true
+          FREE_GB=$(df -BG / | awk 'NR==2 {gsub(/G/,"",$4); print $4}')
+          echo "::notice::Free disk after cleanup: ${FREE_GB}GB"
+          df -h
+
+      - name: 3. Pull & probe official GameCI Unity 6 Android image (6.48 GB compressed)
+        if: inputs.verify_docker_only == true || steps.check.outputs.has_license != 'yes'
+        run: |
+          echo "Pulling $UNITY_IMAGE..."
+          docker pull "$UNITY_IMAGE"
+          VER=$(docker run --rm "$UNITY_IMAGE" bash -lc 'ls -la /opt/unity/Editor/Unity 2>&1; ls -d /opt/android-sdk/* 2>/dev/null | tr "\n" " " || true')
+          echo "$VER"
+          echo "::notice::Unity 6 Android container verified ready: $(echo "$VER" | tr '\r\n' ' ' | cut -c1-300)"
+          if [ "${{ steps.check.outputs.has_license }}" != "yes" ]; then
+            echo "::warning::Unity 6 Android Docker image pulled & verified! To compile the real APK, add GitHub Secrets UNITY_LICENSE (Unity_lic.ulf XML), UNITY_EMAIL, and UNITY_PASSWORD, then re-run this workflow."
+            echo "::notice::No APK compiled in this run because Unity Personal license secrets are not configured yet."
+            exit 0
+          fi
+
+      - name: 4. Restore Unity Library cache
+        if: inputs.verify_docker_only != true && steps.check.outputs.has_license == 'yes'
+        uses: actions/cache@v4
+        with:
+          path: Unity6_POC/Library
+          key: Unity6-POC-Android-${{ hashFiles('Unity6_POC/Assets/**', 'Unity6_POC/Packages/**', 'Unity6_POC/ProjectSettings/**') }}
+          restore-keys: |
+            Unity6-POC-Android-
+
+      - name: 5. Build real Unity 6 Android APK via GameCI (unity-builder@v4)
+        if: inputs.verify_docker_only != true && steps.check.outputs.has_license == 'yes'
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: Unity6_POC
+          customImage: unityci/editor:ubuntu-6000.0.87f1-android-4.0.0
+          targetPlatform: Android
+          androidAppBundle: false
+          buildName: VANTORIS_Unity6_POC
+          buildMethod: Vantor.UnityPOC.Editor.VantorAndroidBuilder.BuildAndroidApk
+          buildsPath: build
+
+      - name: 6. Strictly verify produced Unity 6 APK
+        if: inputs.verify_docker_only != true && steps.check.outputs.has_license == 'yes'
+        run: |
+          APK_PATH=$(find "$GITHUB_WORKSPACE/build" -type f -name "*.apk" | head -n 1 || true)
+          if [ -z "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
+            echo "::error::NO UNITY 6 APK PRODUCED."
+            ls -laR "$GITHUB_WORKSPACE/build" || true
+            exit 1
+          fi
+          SIZE_MB=$(( $(stat -c%s "$APK_PATH") / 1024 / 1024 ))
+          echo "Found APK: $APK_PATH (${SIZE_MB} MB)"
+          if [ "$SIZE_MB" -lt 10 ]; then
+            echo "::error::APK is suspiciously small (${SIZE_MB} MB < 10 MB)."
+            exit 1
+          fi
+          unzip -tq "$APK_PATH"
+          unzip -l "$APK_PATH" | grep -E "AndroidManifest\.xml|lib/arm64-v8a/.*\.so" | head -n 20
+          sha256sum "$APK_PATH"
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
+          echo "::notice::VERIFIED Unity 6 Android APK ready: ${SIZE_MB} MB"
+
+      - name: 7. Upload verified Unity 6 APK artifact
+        if: inputs.verify_docker_only != true && steps.check.outputs.has_license == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: VANTORIS-Unity6-POC-Android-APK
+          path: ${{ env.APK_PATH }}
+          if-no-files-found: error
+          retention-days: 7

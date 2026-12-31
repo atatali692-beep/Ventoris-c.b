@@ -1,0 +1,144 @@
+name: VANTORIS Godot 4 Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, "stage/**" ]
+    paths:
+      - "Godot4_VANTORIS/**"
+      - ".github/workflows/godot4-android-apk.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-godot4-apk:
+    name: Build Real VANTORIS Godot 4.8 Android APK (Free ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      GODOT_VERSION: "4.8-stable"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 1. Set up Temurin OpenJDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: 2. Set up official Android SDK (API 35 & Build-Tools 35)
+        run: |
+          export ANDROID_HOME="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$RUNNER_TEMP/cmdtools.zip"
+          unzip -q "$RUNNER_TEMP/cmdtools.zip" -d "$ANDROID_HOME/cmdline-tools"
+          mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+          rm -f "$RUNNER_TEMP/cmdtools.zip"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          # Generate standard Android debug keystore for installable test APK
+          mkdir -p "$RUNNER_TEMP/keystore"
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/keystore/debug.keystore" \
+            -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=VANTORIS Debug,O=VANTORIS,C=US"
+          echo "DEBUG_KEYSTORE=$RUNNER_TEMP/keystore/debug.keystore" >> "$GITHUB_ENV"
+
+      - name: 3. Download official Godot 4.8-stable Linux & Android Export Templates
+        run: |
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot_bin
+          sudo mv "/tmp/godot_bin/Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot
+          sudo chmod +x /usr/local/bin/godot
+          rm -rf /tmp/godot.zip /tmp/godot_bin
+          godot --version
+
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o /tmp/templates.tpz
+          mkdir -p /tmp/tpl_extract
+          unzip -q /tmp/templates.tpz -d /tmp/tpl_extract
+          rm -f /tmp/templates.tpz
+          if [ -f /tmp/tpl_extract/templates/version.txt ]; then
+            TPL_VER=$(tr -d '\r\n ' < /tmp/tpl_extract/templates/version.txt)
+          else
+            TPL_VER="4.8.stable"
+          fi
+          mkdir -p "$HOME/.local/share/godot/export_templates/${TPL_VER}"
+          mv /tmp/tpl_extract/templates/* "$HOME/.local/share/godot/export_templates/${TPL_VER}/"
+          rm -rf /tmp/tpl_extract
+          echo "::notice::Installed Godot ${GODOT_VERSION} + templates at export_templates/${TPL_VER}"
+
+      - name: 4. Configure Godot Android SDK & Debug Keystore settings
+        run: |
+          mkdir -p "$HOME/.config/godot"
+          cat <<EOF > "$HOME/.config/godot/editor_settings-4.tres"
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$DEBUG_KEYSTORE"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          cp "$HOME/.config/godot/editor_settings-4.tres" "$HOME/.config/godot/editor_settings-4.8.tres"
+          echo "::notice::Configured Godot editor_settings for JAVA_HOME=$JAVA_HOME and ANDROID_HOME=$ANDROID_HOME"
+
+      - name: 5. Import project & syntax-check all GDScript files (honest gate)
+        run: |
+          godot --headless --path Godot4_VANTORIS --import --quit > /tmp/godot_import.log 2>&1 || true
+          cat /tmp/godot_import.log
+          # Check specifically for parse/script errors across our project
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed loading resource:" /tmp/godot_import.log; then
+            ERR_HIT=$(grep -E "SCRIPT ERROR:|Parse Error:|Failed loading resource:" /tmp/godot_import.log | head -n 5 | tr '\r\n' ' ' | cut -c1-420)
+            echo "::error::Godot import/script error detected: $ERR_HIT"
+            exit 1
+          fi
+          echo "::notice::Godot 4.8 import & script check clean!"
+
+      - name: 6. Export real standalone VANTORIS_Godot4.apk (arm64-v8a)
+        run: |
+          mkdir -p build
+          EXPORT_RC=0
+          godot --headless --verbose --path Godot4_VANTORIS --export-debug "Android" "$GITHUB_WORKSPACE/build/VANTORIS_Godot4.apk" > /tmp/godot_export.log 2>&1 || EXPORT_RC=$?
+          tail -n 120 /tmp/godot_export.log
+          if [ "$EXPORT_RC" -ne 0 ] || [ ! -s "$GITHUB_WORKSPACE/build/VANTORIS_Godot4.apk" ]; then
+            ERR_TAIL=$(grep -iE "ERROR:|FAILED|exception|could not|missing" /tmp/godot_export.log | tail -n 8 | tr '\r\n' ' ' | cut -c1-450 || tail -n 8 /tmp/godot_export.log | tr '\r\n' ' ' | cut -c1-450)
+            echo "::error::Godot Android export FAILED (rc=${EXPORT_RC}): $ERR_TAIL"
+            exit 1
+          fi
+          echo "::notice::Godot Android export succeeded!"
+
+      - name: 7. Strictly verify produced APK (size, ZIP integrity, manifest, arm64 .so)
+        run: |
+          APK_PATH="$GITHUB_WORKSPACE/build/VANTORIS_Godot4.apk"
+          SIZE_BYTES=$(stat -c%s "$APK_PATH")
+          SIZE_MB=$((SIZE_BYTES / 1024 / 1024))
+          echo "APK: $APK_PATH (${SIZE_MB} MB / ${SIZE_BYTES} bytes)"
+          if [ "$SIZE_MB" -lt 15 ]; then
+            echo "::error::APK unexpectedly small (${SIZE_MB} MB < 15 MB)."
+            exit 1
+          fi
+          unzip -tq "$APK_PATH"
+          unzip -l "$APK_PATH" | grep -E "AndroidManifest\.xml|lib/arm64-v8a/.*\.so" | head -n 20
+          sha256sum "$APK_PATH"
+          echo "::notice::VERIFIED REAL VANTORIS_Godot4.apk (${SIZE_MB} MB, arm64-v8a, ZIP OK)!"
+
+      - name: 8. Upload downloadable VANTORIS_Godot4.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VANTORIS-Godot4-Android-APK
+          path: build/VANTORIS_Godot4.apk
+          if-no-files-found: error
+          retention-days: 14
