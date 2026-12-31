@@ -2,8 +2,17 @@
 
 All notable project changes are recorded chronologically here (newest first).
 
+## [0.3.5-ci-dev-manifest] — 2026-12-30 — No-Pull `dev-5.6` Manifest/Config Check & `dev-slim-5.6` UBT Probe
+**Status:** Updated locally & bash/AST/indent-checked — **pending push; `dev-5.6` NOT pulled; NO APK produced yet**.
+
+### Changed
+- Added **manifest-only** inspection of `ghcr.io/epicgames/unreal-engine:dev-5.6` in Step 2 of `.github/workflows/ue5-android-ci.yml` (**zero `docker pull` for `dev-5.6`**): reports compressed size, layer count, layer digest diff vs `dev-slim-5.6`, and tiny OCI config JSON (`env`/`labels`/`history` keywords — zero image layers downloaded).
+- Explicitly kept `dev-slim-5.6` diagnostic probe (`InstalledBuild.txt` snippet, `Engine/Binaries/Linux/*Android*` sample, `Android_SDK.json`, `UnrealBuildTool -Mode=ValidatePlatforms -AllPlatforms`).
+- Clarified in Step 7 `::error::` that Android SDK validity does **NOT** prove precompiled `Engine/Binaries/Android` exists.
+- Updated `CURRENT_PROJECT_STATE.md`, `KNOWN_ISSUES.md` (`KI-008`), `BUILD_AND_TEST_GUIDE.md`, and `AI_HANDOFF.md`. Zero VANTORIS project source/config files changed.
+
 ## [0.3.4-ci-ubt-probe] — 2026-12-30 — Confirmed `dev-slim-5.6` Pull Success & Missing `Engine/Binaries/Android`
-**Status:** Root blocker confirmed by real GitHub Actions run (`52872085576`); UBT diagnostic probe added locally — **NO APK produced yet**.
+**Status:** Root blocker confirmed by real GitHub Actions run (`52872085576`); superseded locally by `0.3.5-ci-dev-manifest`.
 
 ### Verified Evidence (`run 52872085576` / `job 163679878503`, commit `01fab1f`)
 - **`active_free=122GB`** after cleanup (`root_free=122GB`, `same_dev=yes`, `/var/lib/docker`).

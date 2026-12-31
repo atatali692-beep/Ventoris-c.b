@@ -89,6 +89,7 @@ jobs:
       - name: 2. Verify GHCR_PAT is readable, test Docker Login & inspect image manifest (zero secret exposure)
         env:
           GHCR_PAT: ${{ secrets.GHCR_PAT }}
+          REPO_OWNER: ${{ github.repository_owner }}
         run: |
           set +x
           if [ -z "${GHCR_PAT:-}" ]; then
@@ -102,29 +103,139 @@ jobs:
             exit 1
           fi
           echo "docker login succeeded. Inspecting official image manifest before disk cleanup: $UE_IMAGE"
-          if ! docker manifest inspect "$UE_IMAGE" > /tmp/ue-manifest.json; then
+          if ! docker manifest inspect "$UE_IMAGE" > /tmp/slim-manifest.json; then
             docker logout ghcr.io > /dev/null 2>&1 || true
-            rm -f /tmp/ue-manifest.json
+            rm -f /tmp/slim-manifest.json
             echo "::error::Cannot access manifest for '$UE_IMAGE'. Possible causes: Epic/GitHub linkage permission, package read access, EULA acceptance, or tag '$UE_IMAGE_TAG' does not exist."
             exit 1
           fi
-          SIZE_MSG=$(python3 - <<'PY'
-          import json
-          try:
-              m = json.load(open("/tmp/ue-manifest.json"))
+          DEV_IMAGE="ghcr.io/epicgames/unreal-engine:dev-5.6"
+          DEV_OK="no"
+          echo "Inspecting $DEV_IMAGE manifest ONLY (NO docker pull)..."
+          if docker manifest inspect "$DEV_IMAGE" > /tmp/dev-manifest.json 2>/tmp/dev-manifest.err; then
+            DEV_OK="yes"
+          else
+            echo "::warning::dev-5.6 manifest inspect failed (NO pull attempted): $(head -n 3 /tmp/dev-manifest.err | tr '\r\n' ' ' | cut -c1-250)"
+          fi
+          DEV_OK="$DEV_OK" python3 - <<'PY'
+          import base64, json, os, urllib.request
+
+          def load_layers(path):
+              m = json.load(open(path))
               if "layers" in m:
-                  total = sum(l.get("size", 0) for l in m["layers"])
-                  print(f"compressed={total/1024/1024/1024:.2f} GB, layers={len(m['layers'])}")
-              elif "manifests" in m:
-                  print(f"manifest-index entries={len(m['manifests'])}")
-              else:
-                  print("manifest-schema=unknown")
-          except Exception as e:
-              print(f"size-parse-error={e}")
+                  layers = m["layers"]
+                  total = sum(l.get("size", 0) for l in layers)
+                  cfg = (m.get("config") or {}).get("digest", "")
+                  return {"schema": "manifest", "layers": layers, "gb": total / 1024**3, "cfg": cfg}
+              if "manifests" in m:
+                  return {"schema": "index", "manifests": m["manifests"], "layers": [], "gb": 0.0, "cfg": ""}
+              return {"schema": "unknown", "layers": [], "gb": 0.0, "cfg": ""}
+
+          def get_token():
+              owner = os.environ.get("REPO_OWNER", "")
+              pat = os.environ.get("GHCR_PAT", "")
+              basic = base64.b64encode(f"{owner}:{pat}".encode()).decode()
+              req = urllib.request.Request(
+                  "https://ghcr.io/token?service=ghcr.io&scope=repository:epicgames/unreal-engine:pull",
+                  headers={"Authorization": f"Basic {basic}"},
+              )
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  return json.loads(r.read().decode())["token"]
+
+          def fetch_json(url, token, accept):
+              req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Accept": accept})
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  return json.loads(r.read().decode())
+
+          def resolve_amd64(info, token):
+              if info["schema"] != "index":
+                  return info
+              target = None
+              for entry in info["manifests"]:
+                  plat = entry.get("platform") or {}
+                  if plat.get("os") == "linux" and plat.get("architecture") == "amd64":
+                      target = entry
+                      break
+              if not target and info["manifests"]:
+                  target = info["manifests"][0]
+              if not target:
+                  return info
+              child = fetch_json(
+                  f"https://ghcr.io/v2/epicgames/unreal-engine/manifests/{target['digest']}",
+                  token,
+                  "application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json",
+              )
+              layers = child.get("layers", [])
+              return {
+                  "schema": "resolved-amd64",
+                  "layers": layers,
+                  "gb": sum(l.get("size", 0) for l in layers) / 1024**3,
+                  "cfg": (child.get("config") or {}).get("digest", ""),
+              }
+
+          def summarize_cfg(cfg_digest, token):
+              if not cfg_digest:
+                  return "no-config-digest"
+              cfg = fetch_json(
+                  f"https://ghcr.io/v2/epicgames/unreal-engine/blobs/{cfg_digest}",
+                  token,
+                  "application/vnd.oci.image.config.v1+json, application/vnd.docker.container.image.v1+json",
+              )
+              env_list = (cfg.get("config") or {}).get("Env") or []
+              android_env = [e.split("=")[0] for e in env_list if "ANDROID" in e.upper() or "NDK" in e.upper() or "JAVA" in e.upper()]
+              labels = (cfg.get("config") or {}).get("Labels") or {}
+              hist = cfg.get("history") or []
+              kw_hits = []
+              for h in hist:
+                  cmd = (h.get("created_by") or "").replace("\n", " ")
+                  low = cmd.lower()
+                  if any(k in low for k in ("android", "ndk", "withandroid", "template", "symbol", "debug", "installed")):
+                      kw_hits.append(cmd[:110])
+              return f"hist_entries={len(hist)}, android_env={android_env}, labels={list(labels.keys())[:8]}, kw_hits={kw_hits[:6]}"
+
+          slim = load_layers("/tmp/slim-manifest.json")
+          print(f"::notice::Manifest dev-slim-5.6: schema={slim['schema']}, compressed={slim['gb']:.2f} GB, layers={len(slim['layers'])}")
+
+          if os.environ.get("DEV_OK") == "yes":
+              dev = load_layers("/tmp/dev-manifest.json")
+              token = None
+              try:
+                  token = get_token()
+                  slim = resolve_amd64(slim, token)
+                  dev = resolve_amd64(dev, token)
+              except Exception as e:
+                  print(f"::warning::GHCR config/index fetch skipped ({type(e).__name__})")
+
+              print(f"::notice::Manifest dev-5.6 (NO PULL): schema={dev['schema']}, compressed={dev['gb']:.2f} GB, layers={len(dev['layers'])}")
+              if slim["layers"] and dev["layers"]:
+                  s_map = {l["digest"]: l.get("size", 0) for l in slim["layers"]}
+                  d_map = {l["digest"]: l.get("size", 0) for l in dev["layers"]}
+                  shared = set(s_map) & set(d_map)
+                  only_dev = set(d_map) - set(s_map)
+                  only_slim = set(s_map) - set(d_map)
+                  sh_gb = sum(d_map[x] for x in shared) / 1024**3
+                  od_gb = sum(d_map[x] for x in only_dev) / 1024**3
+                  os_gb = sum(s_map[x] for x in only_slim) / 1024**3
+                  msg = (
+                      f"Layer diff dev-5.6 vs dev-slim-5.6: "
+                      f"shared={len(shared)} ({sh_gb:.2f} GB), "
+                      f"only_in_dev={len(only_dev)} ({od_gb:.2f} GB), "
+                      f"only_in_slim={len(only_slim)} ({os_gb:.2f} GB), "
+                      f"dev_total={dev['gb']:.2f} GB, slim_total={slim['gb']:.2f} GB"
+                  )
+                  print(f"::notice::{msg}")
+
+              if token:
+                  try:
+                      s_cfg = summarize_cfg(slim["cfg"], token)
+                      d_cfg = summarize_cfg(dev["cfg"], token)
+                      print(f"::notice::OCI config dev-slim-5.6 (no layers pulled): {s_cfg[:400]}")
+                      print(f"::notice::OCI config dev-5.6 (no layers pulled): {d_cfg[:400]}")
+                  except Exception as e:
+                      print(f"::warning::OCI config blob read skipped ({type(e).__name__})")
+              print("::notice::Note: compressed .tar.gz layer filenames cannot be listed without downloading those layers; dev-5.6 was NOT pulled.")
           PY
-          )
-          rm -f /tmp/ue-manifest.json
-          echo "::notice::GHCR auth & manifest OK for $UE_IMAGE ($SIZE_MSG)"
+          rm -f /tmp/slim-manifest.json /tmp/dev-manifest.json /tmp/dev-manifest.err
 
       - name: 3. Reclaim maximum safe free disk space & inspect / vs /mnt for Docker root
         run: |
@@ -202,28 +313,33 @@ jobs:
           df -h
           echo "::notice::Successfully pulled $UE_IMAGE!"
 
-      - name: 5. Verify Unreal Engine binary & Android target support inside image
+      - name: 5. Verify Unreal Engine binary & Android target support inside dev-slim-5.6
         run: |
           PROBE=$(docker run --rm "$UE_IMAGE" bash -lc '
             UE=/home/ue4/UnrealEngine
             INST=$([ -f "$UE/Engine/Build/InstalledBuild.txt" ] && echo yes || echo no)
+            INST_TXT=""
+            if [ -f "$UE/Engine/Build/InstalledBuild.txt" ]; then
+              INST_TXT=$(head -c 120 "$UE/Engine/Build/InstalledBuild.txt" | tr "\r\n" " " | sed "s/  */ /g")
+            fi
             SRC=$([ -d "$UE/Engine/Source/Runtime/Core" ] && echo yes || echo no)
             BIN_AND=$([ -d "$UE/Engine/Binaries/Android" ] && echo yes || echo no)
             PLAT_AND=$([ -d "$UE/Engine/Platforms/Android" ] && echo yes || echo no)
             ED_CMD=$([ -x "$UE/Engine/Binaries/Linux/UnrealEditor-Cmd" ] && echo yes || echo no)
             TP_CNT=$(ls "$UE/Engine/Binaries/Linux" 2>/dev/null | grep -ci android || echo 0)
+            TP_SAMPLE=$(ls "$UE/Engine/Binaries/Linux" 2>/dev/null | grep -i android | head -n 5 | tr "\n" "," || echo "none")
             UBT_DLL=$([ -f "$UE/Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll" ] && echo yes || echo no)
             UE_SZ=$(du -sh "$UE" 2>/dev/null | awk "{print \$1}")
             SDK_JSON_FILE="$UE/Engine/Config/Android/Android_SDK.json"
             if [ -f "$SDK_JSON_FILE" ]; then
-              SDK_HINT=$(tr "\r\n" " " < "$SDK_JSON_FILE" | sed "s/  */ /g" | cut -c1-180)
+              SDK_HINT=$(tr "\r\n" " " < "$SDK_JSON_FILE" | sed "s/  */ /g" | cut -c1-320)
             else
               SDK_HINT="missing"
             fi
-            echo "installed_build=$INST, engine_source=$SRC, binaries_android=$BIN_AND, platforms_android=$PLAT_AND, editor_cmd=$ED_CMD, linux_android_bins=$TP_CNT, ubt_dll=$UBT_DLL, ue_size=$UE_SZ | SDK_JSON=$SDK_HINT"
+            echo "installed_build=$INST [$INST_TXT], engine_source=$SRC, binaries_android=$BIN_AND, platforms_android=$PLAT_AND, editor_cmd=$ED_CMD, linux_android_bins=$TP_CNT [$TP_SAMPLE], ubt_dll=$UBT_DLL, ue_size=$UE_SZ | SDK_JSON=$SDK_HINT"
           ')
           echo "$PROBE"
-          echo "::notice::Image probe: $PROBE"
+          echo "::notice::Image probe (dev-slim-5.6): $PROBE"
 
       - name: 6. Install official Android SDK 34/35, NDK r27c & OpenJDK 17 on host
         run: |
@@ -274,7 +390,7 @@ jobs:
                 echo "::notice::UBT ValidatePlatforms (Android): $VAL_LINE"
               fi
               if [ ! -d "$UE/Engine/Binaries/Android" ]; then
-                echo "::error::Official image lacks precompiled Android target binaries (Engine/Binaries/Android). Refusing full UE5 Engine source compile on free 4-vCPU / 16GB RAM runner."
+                echo "::error::Official dev-slim-5.6 lacks precompiled Android target binaries (Engine/Binaries/Android). Note: Android SDK validity does NOT prove Engine/Binaries/Android exists. Refusing full UE5 Engine source compile on free 4-vCPU / 16GB RAM runner."
                 exit 1
               fi
               sed -i "s/^bEnableBundle=True/bEnableBundle=False/" /project/Config/DefaultEngine.ini
