@@ -2,14 +2,24 @@
 
 All notable project changes are recorded chronologically here (newest first).
 
-## [0.3.5-ci-dev-manifest] — 2026-12-30 — No-Pull `dev-5.6` Manifest/Config Check & `dev-slim-5.6` UBT Probe
-**Status:** Updated locally & bash/AST/indent-checked — **pending push; `dev-5.6` NOT pulled; NO APK produced yet**.
+## [0.3.6-ci-setup-probe] — 2026-12-30 — Read-Only Probe for `Setup.sh` / `Engine/Binaries/Linux/Android`
+**Status:** Updated locally & bash/AST/indent-checked — **pending push; NO `Setup.sh` executed; NO new downloads**.
+- Added read-only checks inside Step 5 of `.github/workflows/ue5-android-ci.yml` for `Setup.sh`, `GenerateProjectFiles.sh`, `Commit.gitdeps.xml`, `SetupAndroid.sh`, `Engine/Binaries/` subdirs, and `Engine/Binaries/Linux/Android` contents.
+- Updated Step 7 to log a raw `UBT ValidatePlatforms` snippet when no `Android` line matches (or report missing `dotnet`). Zero VANTORIS project files modified.
+
+## [0.3.5-ci-dev-manifest] — 2026-12-30 — Conclusive `dev-5.6` Manifest/OCI Proof & `dev-slim-5.6` Probe
+**Status:** **Executed & verified** (`run 52876531786` / `job 163694802166`, commit `26dfa03`) — **`dev-5.6` NOT pulled; NO APK produced yet**.
+
+### Verified Results
+- **`dev-5.6` vs `dev-slim-5.6` (manifest & OCI config only — ZERO layers pulled for `dev-5.6`):** `dev-slim-5.6` = `19.22 GB` / 29 layers / 50 history entries; `dev-5.6` = `26.62 GB` / 31 layers / 52 history entries. Shared = 23 layers (`19.22 GB`), `only_in_dev` = 7 layers (`7.41 GB`), `only_in_slim` = 5 layers (`0.00 GB`). Extra 2 steps in `dev-5.6` copy **ONLY** `Components/DebugSymbols` and `Components/TemplatesAndSamples`. Both have `android_env=[]`.
+- **`dev-slim-5.6` probe:** `installed_build=yes [UE_5.6]`, `engine_source=yes`, `binaries_android=no`, `platforms_android=yes`, `editor_cmd=yes`, `linux_android_bins=1 [Android,]`, `ubt_dll=yes`, `ue_size=46G`.
+- **Official `Android_SDK.json`:** `MainVersion=r27c` (`27.2.12479018`), `MinVersion=r25b`, `MaxVersion=r29`, `AutoSDKDirectory=-28`, `platforms=android-34`, `build-tools=35.0.1`, `cmake=3.22.1`.
+- **`UBT ValidatePlatforms (Android)`:** `no-android-line`, followed by honest failure because `Engine/Binaries/Android` is absent.
 
 ### Changed
-- Added **manifest-only** inspection of `ghcr.io/epicgames/unreal-engine:dev-5.6` in Step 2 of `.github/workflows/ue5-android-ci.yml` (**zero `docker pull` for `dev-5.6`**): reports compressed size, layer count, layer digest diff vs `dev-slim-5.6`, and tiny OCI config JSON (`env`/`labels`/`history` keywords — zero image layers downloaded).
-- Explicitly kept `dev-slim-5.6` diagnostic probe (`InstalledBuild.txt` snippet, `Engine/Binaries/Linux/*Android*` sample, `Android_SDK.json`, `UnrealBuildTool -Mode=ValidatePlatforms -AllPlatforms`).
-- Clarified in Step 7 `::error::` that Android SDK validity does **NOT** prove precompiled `Engine/Binaries/Android` exists.
-- Updated `CURRENT_PROJECT_STATE.md`, `KNOWN_ISSUES.md` (`KI-008`), `BUILD_AND_TEST_GUIDE.md`, and `AI_HANDOFF.md`. Zero VANTORIS project source/config files changed.
+- Added **manifest-only** inspection of `ghcr.io/epicgames/unreal-engine:dev-5.6` in Step 2 of `.github/workflows/ue5-android-ci.yml` (**zero `docker pull` for `dev-5.6`**).
+- Kept `dev-slim-5.6` diagnostic probe (`InstalledBuild.txt`, `Android_SDK.json`, `UnrealBuildTool -Mode=ValidatePlatforms -AllPlatforms`).
+- Updated `CURRENT_PROJECT_STATE.md`, `KNOWN_ISSUES.md` (`KI-008`), `BUILD_AND_TEST_GUIDE.md`, and `AI_HANDOFF.md`. Zero VANTORIS project files changed; workflow untouched after run.
 
 ## [0.3.4-ci-ubt-probe] — 2026-12-30 — Confirmed `dev-slim-5.6` Pull Success & Missing `Engine/Binaries/Android`
 **Status:** Root blocker confirmed by real GitHub Actions run (`52872085576`); superseded locally by `0.3.5-ci-dev-manifest`.

@@ -15,20 +15,19 @@
 - **Camera:** Fixed angled default (`-52°` pitch, `0°` yaw), bounds clamped, 1:1 minimap UV jump, optional rotation gated by `UVantorSettingsSubsystem` (`TD-007`).
 
 ## Free GitHub-Hosted CI Status (Updated 2026-12-30)
-- **Workflow (`v0.3.5-ci-dev-manifest`):** `.github/workflows/ue5-android-ci.yml` targets **free `ubuntu-latest` ONLY** (zero `self-hosted`, **NO `docker pull` for `dev-5.6`**, **NO engine source build**).
-- **Latest Verified Run (`52872085576`, job `163679878503`, commit `01fab1f`, event `push`):**
+- **Workflow (`v0.3.6-ci-setup-probe`):** `.github/workflows/ue5-android-ci.yml` targets **free `ubuntu-latest` ONLY** (zero `self-hosted`, **NO `docker pull` for `dev-5.6`**, **NO `Setup.sh` execution**, **NO engine source build**). Added read-only probe for `Setup.sh`, `GenerateProjectFiles.sh`, `Commit.gitdeps.xml`, `SetupAndroid.sh`, `Engine/Binaries/` dirs, `Engine/Binaries/Linux/Android` contents, and raw `UBT ValidatePlatforms` snippet (pending push).
+- **Latest Verified Run (`52876531786`, job `163694802166`, commit `26dfa03`, event `push`):**
   - `Validate Project Structure & Math (Python Only)`: **`success`**.
-  - Step 2 (`GHCR_PAT` + `docker login` + `docker manifest inspect dev-slim-5.6`): **`success` (4s)** — `compressed=19.22 GB, layers=29`.
-  - Step 3 (`Disk cleanup`): **`success` (3m12s)** — **`active_free=122GB`** (`root_free=122GB`, `same_dev=yes`, `/var/lib/docker`).
-  - Step 4 (`docker pull ghcr.io/epicgames/unreal-engine:dev-slim-5.6`): **`success` (7m41s)**.
-  - Step 5 (`Image probe`): **`success` (10s)**.
-  - Step 6 (`OpenJDK 17 + Android SDK 34/35 + Build-Tools 35.0.1 + NDK r27c + platform-tools r37.0.3`): **`success` (50s)** — **`53 GB` still free** (`145G` total, `92G` used).
-  - Step 7 (`RunUAT`): **`failure` (0s)** — **`Official image lacks precompiled Android target binaries (Engine/Binaries/Android).`**
-- **Prepared Locally (`v0.3.5-ci-dev-manifest`, Pending Push):**
-  - Step 2 adds **manifest-only** inspection of `ghcr.io/epicgames/unreal-engine:dev-5.6` (**NO `docker pull`!**): compressed GB, layer count, layer digest diff vs `dev-slim-5.6`, and tiny OCI config JSON (`env`/`labels`/`history` keywords — zero image layers downloaded).
-  - Step 5 keeps `dev-slim-5.6` probe and adds `InstalledBuild.txt` snippet, `Engine/Binaries/Linux/*Android*` sample, and wider `Android_SDK.json`.
-  - Step 7 runs `UnrealBuildTool -Mode=ValidatePlatforms -AllPlatforms` and explicitly notes that Android SDK validity does **NOT** prove `Engine/Binaries/Android` exists.
-- **APK Status:** **NO APK generated yet** — awaiting push & actual GitHub Actions run results for `v0.3.5-ci-dev-manifest` before any further pull decision.
+  - **Manifest & OCI Config Proof (NO `docker pull` of `dev-5.6`!):**
+    - `dev-slim-5.6`: `compressed=19.22 GB`, `layers=29`, `hist_entries=50`, `android_env=[]`, `kw_hits=[]`.
+    - `dev-5.6` (NOT pulled): `compressed=26.62 GB`, `layers=31`, `hist_entries=52`, `android_env=[]`.
+    - **Layer diff:** `shared=23 (19.22 GB)` (100% of `dev-slim-5.6` bytes), `only_in_dev=7 (7.41 GB)`, `only_in_slim=5 (0.00 GB)`.
+    - **Exact 2 extra build steps in `dev-5.6`:** `COPY .../Components/DebugSymbols` and `COPY .../Components/TemplatesAndSamples` — **proves `dev-5.6` adds NO Android target binaries**; pulling it would waste disk/time.
+  - **`dev-slim-5.6` Live Probe (Step 5):** `installed_build=yes [UE_5.6]`, `engine_source=yes`, `binaries_android=no`, `platforms_android=yes`, `editor_cmd=yes`, `linux_android_bins=1 [Android,]`, `ubt_dll=yes`, **`ue_size=46G`**.
+  - **Official UE 5.6 `Android_SDK.json` (Step 5):** `MainVersion=r27c` (`27.2.12479018`), `MinVersion=r25b`, `MaxVersion=r29`, `AutoSDKDirectory=-28`, `platforms=android-34`, `build-tools=35.0.1`, `cmake=3.22.1`.
+  - **Step 7 (`UBT ValidatePlatforms`):** `no-android-line` (1s), then **`failure`**: `Official dev-slim-5.6 lacks precompiled Android target binaries (Engine/Binaries/Android).`
+- **Conclusive Engineering Verdict:** Official Epic Games GHCR images (`dev-slim-5.6` AND `dev-5.6`) **do NOT provide precompiled Android target binaries (`Engine/Binaries/Android`)**. Do NOT pull `dev-5.6` and do NOT attempt a full UE5 engine source build on free `4-vCPU / 16 GB RAM` runners.
+- **APK Status:** **NO APK generated yet** — awaiting user decision on next UE 5.6 packaging path (zero-cost local PC / self-hosted UE 5.6 PC with `SetupAndroid`, or approved cloud/build-node alternative).
 
 ## Next Approved Stage (DO NOT Start Without User Approval)
 - **Stage 4 — RTS Unit Selection, Touch Conflict-Prevention Router & Command Execution Bus**

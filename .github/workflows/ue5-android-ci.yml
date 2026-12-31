@@ -337,9 +337,24 @@ jobs:
               SDK_HINT="missing"
             fi
             echo "installed_build=$INST [$INST_TXT], engine_source=$SRC, binaries_android=$BIN_AND, platforms_android=$PLAT_AND, editor_cmd=$ED_CMD, linux_android_bins=$TP_CNT [$TP_SAMPLE], ubt_dll=$UBT_DLL, ue_size=$UE_SZ | SDK_JSON=$SDK_HINT"
+            SETUP_SH=$([ -f "$UE/Setup.sh" ] && echo yes || echo no)
+            GPF_SH=$([ -f "$UE/GenerateProjectFiles.sh" ] && echo yes || echo no)
+            GITDEPS=$([ -f "$UE/Engine/Build/Commit.gitdeps.xml" ] && echo yes || echo no)
+            SETUP_AND=$([ -f "$UE/Engine/Extras/Android/SetupAndroid.sh" ] && echo yes || echo no)
+            BIN_DIRS=$(ls -1 "$UE/Engine/Binaries" 2>/dev/null | head -n 12 | tr "\n" "," || echo "none")
+            LNX_AND_DIR="absent"
+            if [ -d "$UE/Engine/Binaries/Linux/Android" ]; then
+              LNX_AND_DIR=$(ls -1 "$UE/Engine/Binaries/Linux/Android" 2>/dev/null | head -n 15 | tr "\n" "," || echo "unreadable")
+              [ -z "$LNX_AND_DIR" ] && LNX_AND_DIR="empty"
+            fi
+            AND_LIBS=$(find "$UE/Engine/Binaries/Android" "$UE/Engine/Binaries/Linux/Android" -maxdepth 2 -type f 2>/dev/null | wc -l || echo 0)
+            echo "EXTRA_CHECK: setup_sh=$SETUP_SH, gpf_sh=$GPF_SH, commit_gitdeps_xml=$GITDEPS, setup_android_sh=$SETUP_AND, engine_binaries_dirs=[$BIN_DIRS], linux_android_dir=[$LNX_AND_DIR], android_file_count=$AND_LIBS"
           ')
           echo "$PROBE"
-          echo "::notice::Image probe (dev-slim-5.6): $PROBE"
+          LINE1=$(echo "$PROBE" | head -n 1)
+          LINE2=$(echo "$PROBE" | grep "^EXTRA_CHECK:" | head -n 1 || echo "EXTRA_CHECK: missing")
+          echo "::notice::Image probe (dev-slim-5.6): $LINE1"
+          echo "::notice::Read-only Setup/Android dir probe: $LINE2"
 
       - name: 6. Install official Android SDK 34/35, NDK r27c & OpenJDK 17 on host
         run: |
@@ -386,8 +401,15 @@ jobs:
               if [ -n "$DOTNET" ] && [ -x "$DOTNET" ] && [ -f "$UE/Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll" ]; then
                 VAL_OUT=$("$DOTNET" "$UE/Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll" -Mode=ValidatePlatforms -AllPlatforms 2>&1 || true)
                 echo "$VAL_OUT"
-                VAL_LINE=$(echo "$VAL_OUT" | grep -i "Android" | tr "\r\n" " " | sed "s/  */ /g" | cut -c1-350 || echo "no-android-line")
-                echo "::notice::UBT ValidatePlatforms (Android): $VAL_LINE"
+                VAL_LINE=$(echo "$VAL_OUT" | grep -i "Android" | tr "\r\n" " " | sed "s/  */ /g" | cut -c1-350 || true)
+                if [ -z "$VAL_LINE" ]; then
+                  VAL_SNIP=$(echo "$VAL_OUT" | tr "\r\n" " " | sed "s/  */ /g" | cut -c1-320)
+                  echo "::notice::UBT ValidatePlatforms (no-android-line, raw): $VAL_SNIP"
+                else
+                  echo "::notice::UBT ValidatePlatforms (Android): $VAL_LINE"
+                fi
+              else
+                echo "::notice::UBT ValidatePlatforms skipped: DOTNET=${DOTNET:-none}"
               fi
               if [ ! -d "$UE/Engine/Binaries/Android" ]; then
                 echo "::error::Official dev-slim-5.6 lacks precompiled Android target binaries (Engine/Binaries/Android). Note: Android SDK validity does NOT prove Engine/Binaries/Android exists. Refusing full UE5 Engine source compile on free 4-vCPU / 16GB RAM runner."
