@@ -93,7 +93,6 @@ jobs:
           set +x
           if [ -z "${GHCR_PAT:-}" ]; then
             echo "::error::GHCR_PAT secret is empty or unavailable in this workflow run context (event: ${{ github.event_name }}, repo: ${{ github.repository }})."
-            echo "Confirm the secret exists under Settings -> Secrets and variables -> Actions with exact name GHCR_PAT."
             exit 1
           fi
           echo "GHCR_PAT secret is readable inside this job (value strictly hidden)."
@@ -102,42 +101,106 @@ jobs:
             echo "::error::docker login to ghcr.io failed for user '${{ github.repository_owner }}'. Check GHCR_PAT expiration/validity or SSO authorization."
             exit 1
           fi
-          echo "docker login succeeded. Checking official image manifest before disk cleanup: $UE_IMAGE"
-          if ! docker manifest inspect "$UE_IMAGE" > /dev/null; then
+          echo "docker login succeeded. Inspecting official image manifest before disk cleanup: $UE_IMAGE"
+          if ! docker manifest inspect "$UE_IMAGE" > /tmp/ue-manifest.json; then
             docker logout ghcr.io > /dev/null 2>&1 || true
+            rm -f /tmp/ue-manifest.json
             echo "::error::Cannot access manifest for '$UE_IMAGE'. Possible causes: Epic/GitHub linkage permission, package read access, EULA acceptance, or tag '$UE_IMAGE_TAG' does not exist."
             exit 1
           fi
-          echo "Manifest check PASSED for $UE_IMAGE."
+          SIZE_MSG=$(python3 - <<'PY'
+          import json
+          try:
+              m = json.load(open("/tmp/ue-manifest.json"))
+              if "layers" in m:
+                  total = sum(l.get("size", 0) for l in m["layers"])
+                  print(f"compressed={total/1024/1024/1024:.2f} GB, layers={len(m['layers'])}")
+              elif "manifests" in m:
+                  print(f"manifest-index entries={len(m['manifests'])}")
+              else:
+                  print("manifest-schema=unknown")
+          except Exception as e:
+              print(f"size-parse-error={e}")
+          PY
+          )
+          rm -f /tmp/ue-manifest.json
+          echo "::notice::GHCR auth & manifest OK for $UE_IMAGE ($SIZE_MSG)"
 
-      - name: 3. Reclaim free disk space on ubuntu-latest (remove unused toolchains)
+      - name: 3. Reclaim maximum safe free disk space & inspect / vs /mnt for Docker root
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/powershell /usr/share/swift /usr/local/lib/node_modules /opt/hostedtoolcache/CodeQL || true
-          sudo rm -rf /usr/local/lib/android || true
-          sudo docker system prune -af --volumes || true
-          echo "=== DISK SPACE AFTER CLEANUP ==="
+          echo "=== BEFORE CLEANUP ==="
           df -h
-          FREE_GB=$(df -BG / | awk 'NR==2 {gsub(/G/,"",$4); print $4}')
-          echo "Available root disk: ${FREE_GB} GB (minimum required: ${MIN_FREE_GB} GB)"
-          if [ "$FREE_GB" -lt "$MIN_FREE_GB" ]; then
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /opt/ghc \
+            /usr/local/share/powershell \
+            /usr/share/swift \
+            /usr/local/lib/node_modules \
+            /usr/local/share/boost \
+            /usr/local/share/chromium \
+            /usr/local/aws-cli \
+            /usr/lib/google-cloud-sdk \
+            /opt/az \
+            /opt/hostedtoolcache/CodeQL \
+            /opt/hostedtoolcache/go \
+            /opt/hostedtoolcache/Ruby \
+            /opt/hostedtoolcache/Java_* \
+            /opt/hostedtoolcache/node \
+            /usr/local/lib/android \
+            /usr/share/doc \
+            /usr/share/man || true
+          sudo apt-get clean || true
+          sudo docker system prune -af --volumes || true
+
+          ROOT_FREE_GB=$(df -BG / | awk 'NR==2 {gsub(/G/,"",$4); print $4}')
+          MNT_FREE_GB=$(df -BG /mnt 2>/dev/null | awk 'NR==2 {gsub(/G/,"",$4); print $4}' || echo "0")
+          ROOT_DEV=$(stat -c '%d' / 2>/dev/null || echo "a")
+          MNT_DEV=$(stat -c '%d' /mnt 2>/dev/null || echo "a")
+          DOCKER_ROOT=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || echo "/var/lib/docker")
+          MOVED_TO_MNT="no"
+
+          if [ "$MNT_DEV" != "$ROOT_DEV" ] && [ "${MNT_FREE_GB:-0}" -gt "${ROOT_FREE_GB:-0}" ]; then
+            echo "Relocating Docker data-root from $DOCKER_ROOT to /mnt/docker (${MNT_FREE_GB} GB > ${ROOT_FREE_GB} GB)..."
+            sudo systemctl stop docker docker.socket || true
+            sudo mkdir -p /mnt/docker
+            sudo python3 -c 'import json, os; p="/etc/docker/daemon.json"; cfg=json.load(open(p)) if os.path.exists(p) else {}; cfg["data-root"]="/mnt/docker"; json.dump(cfg, open(p,"w"), indent=2)'
+            sudo systemctl start docker
+            DOCKER_ROOT=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || echo "unknown")
+            MOVED_TO_MNT="yes"
+          fi
+
+          ACTIVE_DISK_FREE=$(df -BG "$DOCKER_ROOT" | awk 'NR==2 {gsub(/G/,"",$4); print $4}')
+          echo "=== AFTER CLEANUP ==="
+          df -h
+          echo "::notice::Disk after cleanup: root_free=${ROOT_FREE_GB}GB, mnt_free=${MNT_FREE_GB}GB, same_dev=$([ "$MNT_DEV" = "$ROOT_DEV" ] && echo yes || echo no), docker_root=${DOCKER_ROOT} (moved=${MOVED_TO_MNT}), active_free=${ACTIVE_DISK_FREE}GB"
+          if [ "$ACTIVE_DISK_FREE" -lt "$MIN_FREE_GB" ]; then
             docker logout ghcr.io > /dev/null 2>&1 || true
-            echo "::error::INSUFFICIENT DISK SPACE (${FREE_GB} GB < ${MIN_FREE_GB} GB required for official UE 5.6 image + Android SDK/NDK + cook output). Refusing to build UE5 from source."
+            echo "::error::INSUFFICIENT DISK SPACE on $DOCKER_ROOT (${ACTIVE_DISK_FREE} GB < ${MIN_FREE_GB} GB required). Refusing to build UE5 from source."
             exit 1
           fi
 
       - name: 4. Pull official Epic Games UE 5.6 image and log out of GHCR
         run: |
+          set +x
           echo "Pulling official image: $UE_IMAGE"
-          PULL_OK=0
-          if docker pull "$UE_IMAGE"; then
-            PULL_OK=1
-          fi
+          PULL_RC=0
+          docker pull "$UE_IMAGE" > /tmp/docker-pull.log 2>&1 || PULL_RC=$?
+          cat /tmp/docker-pull.log
           docker logout ghcr.io > /dev/null 2>&1 || true
-          if [ "$PULL_OK" -ne 1 ]; then
-            echo "::error::Failed to pull official image $UE_IMAGE."
+          if [ "$PULL_RC" -ne 0 ]; then
+            echo "=== DISK AFTER PULL FAILURE ==="
+            df -h
+            DOCKER_ROOT=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || echo "/var/lib/docker")
+            POST_ROOT=$(df -BG / | awk 'NR==2 {gsub(/G/,"",$4); print $4}')
+            POST_DOCKER=$(df -BG "$DOCKER_ROOT" | awk 'NR==2 {gsub(/G/,"",$4); print $4}')
+            ERR_TAIL=$(tail -n 12 /tmp/docker-pull.log | tr '\r\n' ' ' | sed 's/  */ /g' | cut -c1-450)
+            rm -f /tmp/docker-pull.log
+            echo "::error::docker pull FAILED (rc=${PULL_RC}, root_free=${POST_ROOT}GB, docker_free=${POST_DOCKER}GB): ${ERR_TAIL}"
             exit 1
           fi
+          rm -f /tmp/docker-pull.log
           df -h
+          echo "::notice::Successfully pulled $UE_IMAGE!"
 
       - name: 5. Verify Unreal Engine binary & Android target support inside image
         run: |

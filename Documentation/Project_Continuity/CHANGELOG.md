@@ -2,8 +2,20 @@
 
 All notable project changes are recorded chronologically here (newest first).
 
+## [0.3.3-ci-pull-diag] — 2026-12-30 — Verify GHCR Auth Success & Diagnose `docker pull` Failure
+**Status:** Updated locally & bash/indent-checked — **awaiting push; NO APK produced yet**.
+
+### Verified Evidence (`run 52869200780` / `job 163674693204`, commit `24b8e5d`)
+- **`GHCR_PAT`, `docker login ghcr.io`, and `docker manifest inspect dev-slim-5.6` PASSED (3s).**
+- Runner disk cleanup (`>= 70 GB`) PASSED (2m00s).
+- `docker pull ghcr.io/epicgames/unreal-engine:dev-slim-5.6` **FAILED after 2m10s** (`exit 1`); exact stderr hidden behind HTTP `403` on unauthenticated GitHub log API.
+
+### Changed
+- Updated `.github/workflows/ue5-android-ci.yml`: emits compressed manifest size + `/` vs `/mnt` free space via `::notice::`, expands safe runner cleanup, relocates Docker `data-root` to `/mnt/docker` only when `/mnt` is a larger separate filesystem, and forwards exact `docker pull` failure tail + post-failure `df -h` via `::error::` annotation.
+- Updated `CURRENT_PROJECT_STATE.md`, `KNOWN_ISSUES.md` (`KI-008`), `BUILD_AND_TEST_GUIDE.md`, and `AI_HANDOFF.md`.
+
 ## [0.3.2-ci-push-fix] — 2026-12-30 — Enable Build & Package Job on Push & Harden GHCR Auth Check
-**Status:** Updated locally & structurally checked — **awaiting push to GitHub Actions; NO APK produced yet**.
+**Status:** Executed in run `52869200780` (auth & cleanup succeeded; `docker pull` failed — superseded by `0.3.3-ci-pull-diag`).
 
 ### Root Cause Diagnosed
 - GitHub Actions run **`52868125378`** (event `push`, commit `ba7e1b4`) succeeded in `validate-foundation` (Python only) but **skipped** `build-android-apk-hosted` because its `if:` condition only matched `workflow_dispatch` (`inputs.attempt_apk_build == true`).
