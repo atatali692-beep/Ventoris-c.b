@@ -2,10 +2,11 @@
 
 All notable project changes are recorded chronologically here (newest first).
 
-## [0.3.7-ci-dotnet-x64] — 2026-12-30 — Fix `linux-x64/dotnet` Selection for `UBT ValidatePlatforms`
-**Status:** Updated locally & bash/AST/indent-checked — **pending push; NO new downloads; NO engine/APK build**.
-- Fixed Step 7 in `.github/workflows/ue5-android-ci.yml` to select `linux-x64/dotnet` on `x86_64` via `uname -m` (instead of architecture-blind `find | head -n 1`, which grabbed `linux-arm64/dotnet` and threw `Exec format error` in run `52881322846`).
-- Emits available `dotnet` binaries, selected path, `UBT_RC`, all-platform output snippet, and `Android`-specific line(s) via `::notice::`. Zero VANTORIS project files modified.
+## [0.3.7-ci-dotnet-x64] — 2026-12-30 — Verified `UBT ValidatePlatforms` (`Android VALID`, `rc=0`)
+**Status:** **Executed & verified** (`run 52884176373` / `job 163720078685`, commit `cfcbca1`) — **NO engine/APK build; NO APK produced yet**.
+- Confirmed `arch=x86_64`, selected `Engine/Binaries/ThirdParty/DotNet/8.0.300/linux-x64/dotnet`.
+- `UnrealBuildTool -Mode=ValidatePlatforms -AllPlatforms` exited **`0`**: **`Android VALID`**, **`Linux VALID`**, **`LinuxArm64 VALID`**; `Win64`/`Mac`/`IOS`/`TVOS`/`VisionOS` **`INVALID`**.
+- Step 7 stopped at our guard because `Engine/Binaries/Android` does not exist in `dev-slim-5.6` (`Android VALID` validates SDK/NDK/JDK, NOT precompiled Android engine binaries). Zero VANTORIS project files modified.
 
 ## [0.3.6-ci-setup-probe] — 2026-12-30 — Read-Only Probe for `Setup.sh` / `Engine/Binaries/Linux/Android`
 **Status:** **Executed (`run 52881322846` / `job 163710601943`)** — confirmed `setup_sh=no`, `gpf_sh=no`, `commit_gitdeps_xml=no`, `setup_android_sh=no`, `engine_binaries_dirs=[DotNET,Linux,ThirdParty,]`, 17 host-side files in `Engine/Binaries/Linux/Android/`, and `linux-arm64/dotnet` `Exec format error`. Superseded by `0.3.7-ci-dotnet-x64`.

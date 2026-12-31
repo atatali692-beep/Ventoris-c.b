@@ -349,12 +349,32 @@ jobs:
             fi
             AND_LIBS=$(find "$UE/Engine/Binaries/Android" "$UE/Engine/Binaries/Linux/Android" -maxdepth 2 -type f 2>/dev/null | wc -l || echo 0)
             echo "EXTRA_CHECK: setup_sh=$SETUP_SH, gpf_sh=$GPF_SH, commit_gitdeps_xml=$GITDEPS, setup_android_sh=$SETUP_AND, engine_binaries_dirs=[$BIN_DIRS], linux_android_dir=[$LNX_AND_DIR], android_file_count=$AND_LIBS"
+            INT_ROOT_DIRS=$(ls -1 "$UE/Engine/Intermediate/Build" 2>/dev/null | head -n 20 | tr "\n" "," || echo "absent")
+            INT_AND_EXISTS=$([ -d "$UE/Engine/Intermediate/Build/Android" ] && echo yes || echo no)
+            INT_AND_SZ="absent"
+            INT_AND_DIRS="none"
+            INT_AND_CNT="0"
+            if [ -d "$UE/Engine/Intermediate/Build/Android" ]; then
+              INT_AND_SZ=$(du -sh "$UE/Engine/Intermediate/Build/Android" 2>/dev/null | awk "{print \$1}")
+              INT_AND_DIRS=$(find "$UE/Engine/Intermediate/Build/Android" -maxdepth 3 -type d 2>/dev/null | sed "s|$UE/Engine/Intermediate/Build/Android||" | grep -v "^$" | head -n 12 | tr "\n" ",")
+              INT_AND_CNT=$(find "$UE/Engine/Intermediate/Build/Android" -type f \( -name "*.a" -o -name "*.so" -o -name "*.o" -o -name "*.pch" -o -name "*.precompiled" -o -name "*.target" \) 2>/dev/null | wc -l || echo 0)
+            fi
+            PLUG_BIN_AND=$(find "$UE/Engine/Plugins" -type d -path "*/Binaries/Android" 2>/dev/null | wc -l || echo 0)
+            PLUG_INT_AND=$(find "$UE/Engine/Plugins" -type d -path "*/Intermediate/Build/Android" 2>/dev/null | wc -l || echo 0)
+            PLUG_AND_FILES=$(find "$UE/Engine/Plugins" -type f \( -path "*/Binaries/Android/*" -o -path "*/Intermediate/Build/Android/*" \) 2>/dev/null | wc -l || echo 0)
+            PLAT_AND_SZ=$(du -sh "$UE/Engine/Platforms/Android" 2>/dev/null | awk "{print \$1}" || echo "absent")
+            PLAT_AND_DIRS=$(ls -1 "$UE/Engine/Platforms/Android" 2>/dev/null | head -n 12 | tr "\n" "," || echo "absent")
+            BUILD_VER=$(tr "\r\n" " " < "$UE/Engine/Build/Build.version" 2>/dev/null | sed "s/  */ /g" | cut -c1-180 || echo "missing")
+            RCPT_AND=$(find "$UE/Engine/Build/Receipts" -iname "*Android*" 2>/dev/null | wc -l || echo 0)
+            echo "INT_CHECK: int_build_dirs=[$INT_ROOT_DIRS], int_android=$INT_AND_EXISTS, int_android_size=$INT_AND_SZ, int_android_files=$INT_AND_CNT, int_android_dirs=[$INT_AND_DIRS], plugins_bin_android_dirs=$PLUG_BIN_AND, plugins_int_android_dirs=$PLUG_INT_AND, plugins_android_files=$PLUG_AND_FILES, platforms_android_size=$PLAT_AND_SZ, platforms_android_dirs=[$PLAT_AND_DIRS], receipts_android=$RCPT_AND, build_version=$BUILD_VER"
           ')
           echo "$PROBE"
           LINE1=$(echo "$PROBE" | head -n 1)
           LINE2=$(echo "$PROBE" | grep "^EXTRA_CHECK:" | head -n 1 || echo "EXTRA_CHECK: missing")
+          LINE3=$(echo "$PROBE" | grep "^INT_CHECK:" | head -n 1 || echo "INT_CHECK: missing")
           echo "::notice::Image probe (dev-slim-5.6): $LINE1"
           echo "::notice::Read-only Setup/Android dir probe: $LINE2"
+          echo "::notice::Read-only Intermediate/Plugins Android probe: $LINE3"
 
       - name: 6. Install official Android SDK 34/35, NDK r27c & OpenJDK 17 on host
         run: |
@@ -379,14 +399,14 @@ jobs:
           echo "NDKROOT=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
           df -h
 
-      - name: 7. Validate Android SDK with UBT, then Compile/Cook/Package APK if prebuilt Android binaries exist
+      - name: 7. Read-only UBT ValidatePlatforms, QueryTargets & no-compile VANTORIS Android probe
         run: |
-          # Config/DefaultEngine.ini keeps bEnableBundle=True & bPackageDataInsideApk=False for Play Store AAB.
-          # Override strictly inside the ephemeral CI checkout copy so RunUAT packages a standalone self-contained .apk.
-          mkdir -p "$GITHUB_WORKSPACE/Build/Android" "$GITHUB_WORKSPACE/Intermediate" "$GITHUB_WORKSPACE/Saved" "$GITHUB_WORKSPACE/Binaries"
-          chmod -R a+rwX "$GITHUB_WORKSPACE/Build" "$GITHUB_WORKSPACE/Intermediate" "$GITHUB_WORKSPACE/Saved" "$GITHUB_WORKSPACE/Binaries" "$GITHUB_WORKSPACE/Config"
+          mkdir -p "$GITHUB_WORKSPACE/Build/Android" "$GITHUB_WORKSPACE/Intermediate" "$GITHUB_WORKSPACE/Saved" "$GITHUB_WORKSPACE/Binaries" "$RUNNER_TEMP/ubt-probe"
+          chmod -R a+rwX "$GITHUB_WORKSPACE/Build" "$GITHUB_WORKSPACE/Intermediate" "$GITHUB_WORKSPACE/Saved" "$GITHUB_WORKSPACE/Binaries" "$RUNNER_TEMP/ubt-probe"
+
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/project" \
+            -v "$RUNNER_TEMP/ubt-probe:/probe" \
             -v "$ANDROID_HOME:/android-sdk" \
             -v "$JAVA_HOME:/java-home:ro" \
             -e ANDROID_HOME=/android-sdk \
@@ -410,33 +430,140 @@ jobs:
                 DOTNET=$(find "$UE/Engine/Binaries/ThirdParty/DotNet" -maxdepth 4 -path "*/linux-x64/dotnet" -type f 2>/dev/null | head -n 1 || true)
               fi
               echo "::notice::DotNet probe: arch=$ARCH, selected=${DOTNET:-none}, avail=[$DOTNET_AVAIL]"
-              if [ -n "$DOTNET" ] && [ -x "$DOTNET" ] && [ -f "$UE/Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll" ]; then
-                UBT_RC=0
-                VAL_OUT=$("$DOTNET" "$UE/Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll" -Mode=ValidatePlatforms -AllPlatforms 2>&1) || UBT_RC=$?
-                echo "$VAL_OUT"
-                VAL_ALL=$(echo "$VAL_OUT" | tr "\r\n" " " | sed "s/  */ /g" | cut -c1-350)
-                VAL_AND=$(echo "$VAL_OUT" | grep -i "Android" | tr "\r\n" " " | sed "s/  */ /g" | cut -c1-350 || true)
-                echo "::notice::UBT ValidatePlatforms (rc=${UBT_RC}, all): $VAL_ALL"
-                echo "::notice::UBT ValidatePlatforms (Android): ${VAL_AND:-NO-ANDROID-LINE}"
-              else
-                echo "::notice::UBT ValidatePlatforms skipped: DOTNET=${DOTNET:-none}"
+              echo "${DOTNET:-}" > /probe/dotnet_path.txt
+
+              UBT_DLL="$UE/Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll"
+              if [ -z "$DOTNET" ] || [ ! -x "$DOTNET" ] || [ ! -f "$UBT_DLL" ]; then
+                echo "::notice::UBT probes skipped: DOTNET=${DOTNET:-none}"
+                exit 0
               fi
-              if [ ! -d "$UE/Engine/Binaries/Android" ]; then
-                echo "::error::Official dev-slim-5.6 lacks precompiled Android target binaries (Engine/Binaries/Android). Note: Android SDK validity does NOT prove Engine/Binaries/Android exists. Refusing full UE5 Engine source compile on free 4-vCPU / 16GB RAM runner."
-                exit 1
+
+              UBT_RC=0
+              VAL_OUT=$("$DOTNET" "$UBT_DLL" -Mode=ValidatePlatforms -AllPlatforms 2>&1) || UBT_RC=$?
+              echo "$VAL_OUT"
+              VAL_ALL=$(echo "$VAL_OUT" | tr "\r\n" " " | sed "s/  */ /g" | cut -c1-350)
+              VAL_AND=$(echo "$VAL_OUT" | grep -i "Android" | tr "\r\n" " " | sed "s/  */ /g" | cut -c1-350 || true)
+              echo "::notice::UBT ValidatePlatforms (rc=${UBT_RC}, all): $VAL_ALL"
+              echo "::notice::UBT ValidatePlatforms (Android): ${VAL_AND:-NO-ANDROID-LINE}"
+
+              echo "=== UBT QueryTargets (strictly read-only) ==="
+              QT_RC=0
+              QT_OUT=$(timeout 90 "$DOTNET" "$UBT_DLL" -Mode=QueryTargets -Project=/project/VANTORIS.uproject -Output=/probe/vantoris_targets.json -NoMutex 2>&1) || QT_RC=$?
+              echo "$QT_OUT"
+              echo "$QT_RC" > /probe/qt_rc.txt
+              printf "%s\n" "$QT_OUT" > /probe/qt_out.txt
+
+              BM="$UE/Engine/Source/Programs/UnrealBuildTool/Modes/BuildMode.cs"
+              if [ -f "$BM" ]; then
+                cp "$BM" /probe/BuildMode.cs
               fi
-              sed -i "s/^bEnableBundle=True/bEnableBundle=False/" /project/Config/DefaultEngine.ini
-              sed -i "s/^bPackageDataInsideApk=False/bPackageDataInsideApk=True/" /project/Config/DefaultEngine.ini
-              "$UE/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
-                -project=/project/VANTORIS.uproject \
-                -noP4 \
-                -platform=Android \
-                -cookflavor=ASTC \
-                -clientconfig="$BUILD_CONFIG" \
-                -build -cook -stage -pak -package -archive \
-                -archivedirectory=/project/Build/Android \
-                -utf8output
+              IB="$UE/Engine/Source/Programs/UnrealBuildTool/Configuration/TargetRules.cs"
+              if [ -f "$IB" ]; then
+                grep -nE "Android|IsInstalled|InstalledBuild" "$IB" > /probe/targetrules_hits.txt 2>/dev/null || true
+              fi
+              [ -d "$UE/Engine/Binaries/Android" ] && echo "yes" > /probe/bin_android.txt || echo "no" > /probe/bin_android.txt
+              [ -d "$UE/Engine/Intermediate/Build/Android" ] && echo "yes" > /probe/int_android.txt || echo "no" > /probe/int_android.txt
             '
+
+          CAN_DRY_RUN=$(python3 - <<'PY'
+          import json, os, re
+
+          probe = os.path.join(os.environ["RUNNER_TEMP"], "ubt-probe")
+          qt_rc = open(os.path.join(probe, "qt_rc.txt")).read().strip() if os.path.exists(os.path.join(probe, "qt_rc.txt")) else "skipped"
+          qt_out = open(os.path.join(probe, "qt_out.txt"), errors="ignore").read().replace("\r", " ").replace("\n", " ") if os.path.exists(os.path.join(probe, "qt_out.txt")) else ""
+          qt_out = re.sub(r"\s+", " ", qt_out).strip()[:280]
+          tpath = os.path.join(probe, "vantoris_targets.json")
+          if os.path.exists(tpath):
+              try:
+                  d = json.load(open(tpath))
+                  t = d.get("Targets", [])
+                  t_sum = f"targets={len(t)} " + str([{"Name": x.get("Name"), "Type": x.get("Type")} for x in t])[:220]
+              except Exception as e:
+                  t_sum = f"json_err={type(e).__name__}"
+          else:
+              t_sum = "no-json-written"
+          print(f"::notice::UBT QueryTargets (rc={qt_rc}): {t_sum} | out={qt_out}", file=__import__("sys").stderr)
+
+          bm_path = os.path.join(probe, "BuildMode.cs")
+          if not os.path.exists(bm_path):
+              print("::notice::BuildMode.cs missing inside dev-slim-5.6; skipping dry-check.", file=__import__("sys").stderr)
+              print("NO")
+              raise SystemExit(0)
+
+          txt = open(bm_path, errors="ignore").read()
+          lines = txt.splitlines()
+          hits = []
+          for i, l in enumerate(lines):
+              if any(k in l for k in ("WriteOutdatedActions", "ExecuteActionsAsync", "NoExecute", "bDryRun", "SkipBuild")):
+                  hits.append(f"L{i+1}:{l.strip()[:90]}")
+          print("::notice::BuildMode.cs scan: " + "; ".join(hits[:8])[:450], file=__import__("sys").stderr)
+
+          exec_pos = txt.find("ExecuteActionsAsync")
+          wao_block = re.search(r"if\s*\([^\n]*WriteOutdatedActions[^\n]*\)[\s\S]{0,700}?\breturn\b", txt)
+          if wao_block and (exec_pos == -1 or wao_block.start() < exec_pos):
+              print("::notice::Verified WriteOutdatedActions returns BEFORE ExecuteActionsAsync in BuildMode.cs.", file=__import__("sys").stderr)
+              print("WAO_RETURNS")
+          else:
+              print("::notice::Could not prove WriteOutdatedActions returns before ExecuteActionsAsync; skipping -Mode=Build dry-check.", file=__import__("sys").stderr)
+              print("NO")
+          PY
+          )
+          echo "CAN_DRY_RUN=$CAN_DRY_RUN"
+
+          if [ "$CAN_DRY_RUN" = "WAO_RETURNS" ]; then
+            docker run --rm \
+              -v "$GITHUB_WORKSPACE:/project" \
+              -v "$RUNNER_TEMP/ubt-probe:/probe" \
+              -v "$ANDROID_HOME:/android-sdk" \
+              -v "$JAVA_HOME:/java-home:ro" \
+              -e ANDROID_HOME=/android-sdk \
+              -e NDKROOT=/android-sdk/ndk/${NDK_VERSION} \
+              -e NDK_ROOT=/android-sdk/ndk/${NDK_VERSION} \
+              -e JAVA_HOME=/java-home \
+              -e BUILD_CONFIG="$BUILD_CONFIG" \
+              "$UE_IMAGE" bash -lc '
+                set -euo pipefail
+                UE=/home/ue4/UnrealEngine
+                DOTNET=$(cat /probe/dotnet_path.txt)
+                UBT_DLL="$UE/Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll"
+                echo "=== UBT VANTORIS Android WriteOutdatedActions dry-check (NO C++ compile) ==="
+                DRY_RC=0
+                DRY_OUT=$(timeout 120 "$DOTNET" "$UBT_DLL" -Mode=Build -Target=VANTORIS -Platform=Android -Configuration="$BUILD_CONFIG" -Project=/project/VANTORIS.uproject -NoMutex -WriteOutdatedActions=/probe/vantoris_actions.json 2>&1) || DRY_RC=$?
+                echo "$DRY_OUT"
+                echo "$DRY_RC" > /probe/dry_rc.txt
+                printf "%s\n" "$DRY_OUT" > /probe/dry_out.txt
+              '
+
+            python3 - <<'PY'
+          import json, os, re
+          probe = os.path.join(os.environ["RUNNER_TEMP"], "ubt-probe")
+          dry_rc = open(os.path.join(probe, "dry_rc.txt")).read().strip() if os.path.exists(os.path.join(probe, "dry_rc.txt")) else "missing"
+          dry_out = open(os.path.join(probe, "dry_out.txt"), errors="ignore").read().replace("\r", " ").replace("\n", " ") if os.path.exists(os.path.join(probe, "dry_out.txt")) else ""
+          dry_out = re.sub(r"\s+", " ", dry_out).strip()
+          apath = os.path.join(probe, "vantoris_actions.json")
+          if os.path.exists(apath):
+              try:
+                  d = json.load(open(apath))
+                  acts = d.get("Actions", []) if isinstance(d, dict) else (d if isinstance(d, list) else [])
+                  types = {}
+                  for a in acts:
+                      k = a.get("Type") if isinstance(a, dict) else "unknown"
+                      types[k] = types.get(k, 0) + 1
+                  sample = " | ".join(str(a.get("StatusDescription") or a.get("CommandDescription") or "")[:45] for a in acts[:5] if isinstance(a, dict))
+                  act_sum = f"actions={len(acts)}, types={types}, sample={sample[:180]}"
+              except Exception as e:
+                  raw = open(apath, errors="ignore").read()[:160].replace("\n", " ")
+                  act_sum = f"parse_err={type(e).__name__}, raw={raw}"
+          else:
+              act_sum = "no-actions-json"
+          print(f"::notice::UBT VANTORIS Android dry-check (rc={dry_rc}): {act_sum} | out_tail={dry_out[-320:]}")
+          PY
+          fi
+
+          BIN_AND=$(cat "$RUNNER_TEMP/ubt-probe/bin_android.txt" 2>/dev/null || echo "unknown")
+          INT_AND=$(cat "$RUNNER_TEMP/ubt-probe/int_android.txt" 2>/dev/null || echo "unknown")
+          echo "::error::Read-only Option A probe complete (binaries_android=${BIN_AND}, intermediate_android=${INT_AND}). Zero engine compile and zero APK build executed."
+          exit 1
 
       - name: 8. Strictly verify produced APK (fail honestly if missing or invalid)
         run: |

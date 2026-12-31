@@ -15,19 +15,19 @@
 - **Camera:** Fixed angled default (`-52°` pitch, `0°` yaw), bounds clamped, 1:1 minimap UV jump, optional rotation gated by `UVantorSettingsSubsystem` (`TD-007`).
 
 ## Free GitHub-Hosted CI Status (Updated 2026-12-30)
-- **Workflow (`v0.3.7-ci-dotnet-x64`):** `.github/workflows/ue5-android-ci.yml` targets **free `ubuntu-latest` ONLY** (zero `self-hosted`, **NO `docker pull` for `dev-5.6`**, **NO `Setup.sh` execution**, **NO engine/APK build**). Run **`52881322846`** (`163710601943`) confirmed `Setup.sh=no`, `Commit.gitdeps.xml=no`, `SetupAndroid.sh=no`, `Engine/Binaries/Linux/Android/` holds 17 host-side Linux `.so`/`.modules` files, and `UBT ValidatePlatforms` failed to start due to picking `linux-arm64/dotnet` (`Exec format error`). Fixed locally to select `linux-x64/dotnet` via `uname -m` and emit exit code + all/Android lines (pending push).
-- **Latest Verified Run (`52876531786`, job `163694802166`, commit `26dfa03`, event `push`):**
+- **Workflow (`v0.3.7-ci-dotnet-x64`):** `.github/workflows/ue5-android-ci.yml` targets **free `ubuntu-latest` ONLY** (zero `self-hosted`, **NO `docker pull` for `dev-5.6`**, **NO `Setup.sh` execution**, **NO engine/APK build**).
+- **Latest Verified Run (`52884176373`, job `163720078685`, commit `cfcbca1`, event `push`):**
   - `Validate Project Structure & Math (Python Only)`: **`success`**.
-  - **Manifest & OCI Config Proof (NO `docker pull` of `dev-5.6`!):**
-    - `dev-slim-5.6`: `compressed=19.22 GB`, `layers=29`, `hist_entries=50`, `android_env=[]`, `kw_hits=[]`.
-    - `dev-5.6` (NOT pulled): `compressed=26.62 GB`, `layers=31`, `hist_entries=52`, `android_env=[]`.
-    - **Layer diff:** `shared=23 (19.22 GB)` (100% of `dev-slim-5.6` bytes), `only_in_dev=7 (7.41 GB)`, `only_in_slim=5 (0.00 GB)`.
-    - **Exact 2 extra build steps in `dev-5.6`:** `COPY .../Components/DebugSymbols` and `COPY .../Components/TemplatesAndSamples` — **proves `dev-5.6` adds NO Android target binaries**; pulling it would waste disk/time.
-  - **`dev-slim-5.6` Live Probe (Step 5):** `installed_build=yes [UE_5.6]`, `engine_source=yes`, `binaries_android=no`, `platforms_android=yes`, `editor_cmd=yes`, `linux_android_bins=1 [Android,]`, `ubt_dll=yes`, **`ue_size=46G`**.
-  - **Official UE 5.6 `Android_SDK.json` (Step 5):** `MainVersion=r27c` (`27.2.12479018`), `MinVersion=r25b`, `MaxVersion=r29`, `AutoSDKDirectory=-28`, `platforms=android-34`, `build-tools=35.0.1`, `cmake=3.22.1`.
-  - **Step 7 (`UBT ValidatePlatforms`):** `no-android-line` (1s), then **`failure`**: `Official dev-slim-5.6 lacks precompiled Android target binaries (Engine/Binaries/Android).`
-- **Conclusive Engineering Verdict:** Official Epic Games GHCR images (`dev-slim-5.6` AND `dev-5.6`) **do NOT provide precompiled Android target binaries (`Engine/Binaries/Android`)**. Do NOT pull `dev-5.6` and do NOT attempt a full UE5 engine source build on free `4-vCPU / 16 GB RAM` runners.
-- **APK Status:** **NO APK generated yet** — awaiting user decision on next UE 5.6 packaging path (zero-cost local PC / self-hosted UE 5.6 PC with `SetupAndroid`, or approved cloud/build-node alternative).
+  - **DotNet fix verified:** `arch=x86_64`, `selected=.../DotNet/8.0.300/linux-x64/dotnet`.
+  - **`UBT ValidatePlatforms -AllPlatforms` (`rc=0`) — REAL OUTPUT:**
+    - **`Android: VALID`** · **`Linux: VALID`** · **`LinuxArm64: VALID`**
+    - `Win64: INVALID` · `Mac: INVALID` · `IOS: INVALID` · `TVOS: INVALID` · `VisionOS: INVALID`
+  - **Still stopped at our guard (no engine/APK build run):** `Official dev-slim-5.6 lacks precompiled Android target binaries (Engine/Binaries/Android).`
+  - **Manifest proof (NO `dev-5.6` pull):** `dev-5.6` (`26.62 GB`, 31 layers) adds only `DebugSymbols` + `TemplatesAndSamples` (`+7.41 GB`) over `dev-slim-5.6` (`19.22 GB`, 29 layers).
+  - **`dev-slim-5.6` contents:** `installed_build=yes [UE_5.6]`, `engine_source=yes`, `binaries_android=no`, `platforms_android=yes`, `editor_cmd=yes`, `linux_android_bins=1 [Android,]` (17 host-side `.so`/`.modules` files), `ubt_dll=yes`, `ue_size=46G`, `setup_sh=no`, `gpf_sh=no`, `commit_gitdeps_xml=no`, `setup_android_sh=no`.
+  - **Official UE 5.6 `Android_SDK.json`:** `MainVersion=r27c` (`27.2.12479018`), `MinVersion=r25b`, `MaxVersion=r29`, `AutoSDKDirectory=-28`, `platforms=android-34`, `build-tools=35.0.1`, `cmake=3.22.1`.
+- **Honest Distinction:** `##PlatformValidate: Android VALID` proves **UE 5.6 UBT accepts our Android SDK/NDK/JDK toolchain** — it does **NOT** yet prove `Engine/Binaries/Android` or `Engine/Intermediate/Build/Android` exists or that packaging succeeds without compiling engine targets.
+- **APK Status:** **NO APK generated yet** — awaiting user decision whether to run one fast read-only check on `Engine/Intermediate/Build/Android` + `UnrealBuildTool VANTORIS Android` dry-check/action-count (no full engine build) or move to a local UE 5.6 PC build node.
 
 ## Next Approved Stage (DO NOT Start Without User Approval)
 - **Stage 4 — RTS Unit Selection, Touch Conflict-Prevention Router & Command Execution Bus**

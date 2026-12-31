@@ -28,7 +28,7 @@ These verify project structure, JSON schemas, INI flags, module registration, wa
    - `dev-5.6` (`26.62 GB`, 31 layers, 52 history steps) shares **all `19.22 GB` (23 layers)** of `dev-slim-5.6`; its 2 extra steps (`+7.41 GB`, 7 layers) copy **ONLY** `Components/DebugSymbols` and `Components/TemplatesAndSamples` (`android_env=[]` in both). **Do NOT pull `dev-5.6`.**
    - `dev-slim-5.6` is `installed_build=yes [UE_5.6]` (`ue_size=46G`, `engine_source=yes`, `binaries_android=no`, `platforms_android=yes`, `linux_android_bins=1 [Android,]`).
    - Official UE 5.6 `Android_SDK.json`: `MainVersion=r27c` (`27.2.12479018`), `MinVersion=r25b`, `MaxVersion=r29`, `platforms=android-34`, `build-tools=35.0.1`, **`cmake=3.22.1`** (add `cmake;3.22.1` on future build machines).
-   - `UBT ValidatePlatforms (Android)` printed **`no-android-line`** — confirming this container does not provide ready-to-package Android support.
+   - **Run `52884176373` (`v0.3.7-ci-dotnet-x64`, `linux-x64` dotnet fix):** `UBT ValidatePlatforms -AllPlatforms` (`rc=0`) printed **`Android: VALID`**, `Linux: VALID`, `LinuxArm64: VALID` (others `INVALID`). This proves our Android SDK/NDK/JDK toolchain is accepted by UE 5.6 UBT — it does **NOT** prove `Engine/Binaries/Android` or `Engine/Intermediate/Build/Android` exists.
 4. **Closest 100% Free Fallback (Zero Paid Servers):**
    - If `dev-slim-5.6` **lacks** Android binaries or disk `< 70 GB`, the **only** reliable **$0** ways to produce a genuine UE 5.6 APK are:
      - **Option A:** A free local Windows/Linux PC (friend/university/gaming PC) running free Unreal Engine 5.6 + `SetupAndroid`.
