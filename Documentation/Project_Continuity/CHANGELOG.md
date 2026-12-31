@@ -2,8 +2,21 @@
 
 All notable project changes are recorded chronologically here (newest first).
 
+## [0.3.4-ci-ubt-probe] — 2026-12-30 — Confirmed `dev-slim-5.6` Pull Success & Missing `Engine/Binaries/Android`
+**Status:** Root blocker confirmed by real GitHub Actions run (`52872085576`); UBT diagnostic probe added locally — **NO APK produced yet**.
+
+### Verified Evidence (`run 52872085576` / `job 163679878503`, commit `01fab1f`)
+- **`active_free=122GB`** after cleanup (`root_free=122GB`, `same_dev=yes`, `/var/lib/docker`).
+- **`docker pull ghcr.io/epicgames/unreal-engine:dev-slim-5.6` (`19.22 GB` compressed, 29 layers) SUCCEEDED in 7m41s.**
+- **OpenJDK 17 + Android SDK 34/35 + Build-Tools `35.0.1` + NDK `r27c` + platform-tools `r37.0.3` SUCCEEDED in 50s (`53 GB` still free of `145G`).**
+- **Step 7 failed honestly (0s):** `Official image lacks precompiled Android target binaries (Engine/Binaries/Android).`
+
+### Changed
+- Upgraded Steps 5 & 7 in `.github/workflows/ue5-android-ci.yml` to report `installed_build`, `engine_source`, `linux_android_bins`, `ue_size`, `Android_SDK.json`, and `UnrealBuildTool -Mode=ValidatePlatforms -AllPlatforms` via public `::notice::` annotations while still refusing full UE5 engine source builds.
+- Updated `CURRENT_PROJECT_STATE.md`, `KNOWN_ISSUES.md` (`KI-008`), `BUILD_AND_TEST_GUIDE.md`, and `AI_HANDOFF.md`.
+
 ## [0.3.3-ci-pull-diag] — 2026-12-30 — Verify GHCR Auth Success & Diagnose `docker pull` Failure
-**Status:** Updated locally & bash/indent-checked — **awaiting push; NO APK produced yet**.
+**Status:** Executed in run `52872085576` (pull & Android SDK succeeded; confirmed missing `Engine/Binaries/Android` — superseded by `0.3.4-ci-ubt-probe`).
 
 ### Verified Evidence (`run 52869200780` / `job 163674693204`, commit `24b8e5d`)
 - **`GHCR_PAT`, `docker login ghcr.io`, and `docker manifest inspect dev-slim-5.6` PASSED (3s).**

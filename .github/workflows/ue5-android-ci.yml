@@ -204,14 +204,26 @@ jobs:
 
       - name: 5. Verify Unreal Engine binary & Android target support inside image
         run: |
-          docker run --rm "$UE_IMAGE" bash -lc '
-            echo "UE_ROOT check:"
-            ls -la /home/ue4/UnrealEngine/Engine/Build/BatchFiles/RunUAT.sh
-            echo "Android platform files check:"
-            find /home/ue4/UnrealEngine/Engine/Platforms/Android -maxdepth 3 2>/dev/null || true
-            ls -d /home/ue4/UnrealEngine/Engine/Binaries/Android 2>/dev/null || echo "WARNING: Engine/Binaries/Android NOT found in this image!"
-            ls -d /home/ue4/UnrealEngine/Engine/Intermediate/Build/Android 2>/dev/null || true
-          '
+          PROBE=$(docker run --rm "$UE_IMAGE" bash -lc '
+            UE=/home/ue4/UnrealEngine
+            INST=$([ -f "$UE/Engine/Build/InstalledBuild.txt" ] && echo yes || echo no)
+            SRC=$([ -d "$UE/Engine/Source/Runtime/Core" ] && echo yes || echo no)
+            BIN_AND=$([ -d "$UE/Engine/Binaries/Android" ] && echo yes || echo no)
+            PLAT_AND=$([ -d "$UE/Engine/Platforms/Android" ] && echo yes || echo no)
+            ED_CMD=$([ -x "$UE/Engine/Binaries/Linux/UnrealEditor-Cmd" ] && echo yes || echo no)
+            TP_CNT=$(ls "$UE/Engine/Binaries/Linux" 2>/dev/null | grep -ci android || echo 0)
+            UBT_DLL=$([ -f "$UE/Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll" ] && echo yes || echo no)
+            UE_SZ=$(du -sh "$UE" 2>/dev/null | awk "{print \$1}")
+            SDK_JSON_FILE="$UE/Engine/Config/Android/Android_SDK.json"
+            if [ -f "$SDK_JSON_FILE" ]; then
+              SDK_HINT=$(tr "\r\n" " " < "$SDK_JSON_FILE" | sed "s/  */ /g" | cut -c1-180)
+            else
+              SDK_HINT="missing"
+            fi
+            echo "installed_build=$INST, engine_source=$SRC, binaries_android=$BIN_AND, platforms_android=$PLAT_AND, editor_cmd=$ED_CMD, linux_android_bins=$TP_CNT, ubt_dll=$UBT_DLL, ue_size=$UE_SZ | SDK_JSON=$SDK_HINT"
+          ')
+          echo "$PROBE"
+          echo "::notice::Image probe: $PROBE"
 
       - name: 6. Install official Android SDK 34/35, NDK r27c & OpenJDK 17 on host
         run: |
@@ -236,7 +248,7 @@ jobs:
           echo "NDKROOT=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
           df -h
 
-      - name: 7. Compile, Cook & Package real Android APK via RunUAT (NO tracked repo edits)
+      - name: 7. Validate Android SDK with UBT, then Compile/Cook/Package APK if prebuilt Android binaries exist
         run: |
           # Config/DefaultEngine.ini keeps bEnableBundle=True & bPackageDataInsideApk=False for Play Store AAB.
           # Override strictly inside the ephemeral CI checkout copy so RunUAT packages a standalone self-contained .apk.
@@ -253,14 +265,21 @@ jobs:
             -e BUILD_CONFIG="$BUILD_CONFIG" \
             "$UE_IMAGE" bash -lc '
               set -euo pipefail
-              if [ ! -d /home/ue4/UnrealEngine/Engine/Binaries/Android ]; then
-                echo "::error::Official image lacks precompiled Android target binaries (Engine/Binaries/Android)."
-                echo "This means the selected official GHCR image is Linux-only and cannot package Android APKs without building the engine."
+              UE=/home/ue4/UnrealEngine
+              DOTNET=$(command -v dotnet || find "$UE/Engine/Binaries/ThirdParty/DotNet" -maxdepth 4 -name dotnet -type f 2>/dev/null | head -n 1 || true)
+              if [ -n "$DOTNET" ] && [ -x "$DOTNET" ] && [ -f "$UE/Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll" ]; then
+                VAL_OUT=$("$DOTNET" "$UE/Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll" -Mode=ValidatePlatforms -AllPlatforms 2>&1 || true)
+                echo "$VAL_OUT"
+                VAL_LINE=$(echo "$VAL_OUT" | grep -i "Android" | tr "\r\n" " " | sed "s/  */ /g" | cut -c1-350 || echo "no-android-line")
+                echo "::notice::UBT ValidatePlatforms (Android): $VAL_LINE"
+              fi
+              if [ ! -d "$UE/Engine/Binaries/Android" ]; then
+                echo "::error::Official image lacks precompiled Android target binaries (Engine/Binaries/Android). Refusing full UE5 Engine source compile on free 4-vCPU / 16GB RAM runner."
                 exit 1
               fi
               sed -i "s/^bEnableBundle=True/bEnableBundle=False/" /project/Config/DefaultEngine.ini
               sed -i "s/^bPackageDataInsideApk=False/bPackageDataInsideApk=True/" /project/Config/DefaultEngine.ini
-              /home/ue4/UnrealEngine/Engine/Build/BatchFiles/RunUAT.sh BuildCookRun \
+              "$UE/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
                 -project=/project/VANTORIS.uproject \
                 -noP4 \
                 -platform=Android \
