@@ -15,7 +15,7 @@
 - **Camera:** Fixed angled default (`-52°` pitch, `0°` yaw), bounds clamped, 1:1 minimap UV jump, optional rotation gated by `UVantorSettingsSubsystem` (`TD-007`).
 
 ## Free GitHub-Hosted CI Status (Updated 2026-12-30)
-- **Workflow (`v0.3.6-ci-setup-probe`):** `.github/workflows/ue5-android-ci.yml` targets **free `ubuntu-latest` ONLY** (zero `self-hosted`, **NO `docker pull` for `dev-5.6`**, **NO `Setup.sh` execution**, **NO engine source build**). Added read-only probe for `Setup.sh`, `GenerateProjectFiles.sh`, `Commit.gitdeps.xml`, `SetupAndroid.sh`, `Engine/Binaries/` dirs, `Engine/Binaries/Linux/Android` contents, and raw `UBT ValidatePlatforms` snippet (pending push).
+- **Workflow (`v0.3.7-ci-dotnet-x64`):** `.github/workflows/ue5-android-ci.yml` targets **free `ubuntu-latest` ONLY** (zero `self-hosted`, **NO `docker pull` for `dev-5.6`**, **NO `Setup.sh` execution**, **NO engine/APK build**). Run **`52881322846`** (`163710601943`) confirmed `Setup.sh=no`, `Commit.gitdeps.xml=no`, `SetupAndroid.sh=no`, `Engine/Binaries/Linux/Android/` holds 17 host-side Linux `.so`/`.modules` files, and `UBT ValidatePlatforms` failed to start due to picking `linux-arm64/dotnet` (`Exec format error`). Fixed locally to select `linux-x64/dotnet` via `uname -m` and emit exit code + all/Android lines (pending push).
 - **Latest Verified Run (`52876531786`, job `163694802166`, commit `26dfa03`, event `push`):**
   - `Validate Project Structure & Math (Python Only)`: **`success`**.
   - **Manifest & OCI Config Proof (NO `docker pull` of `dev-5.6`!):**

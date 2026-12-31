@@ -397,17 +397,27 @@ jobs:
             "$UE_IMAGE" bash -lc '
               set -euo pipefail
               UE=/home/ue4/UnrealEngine
-              DOTNET=$(command -v dotnet || find "$UE/Engine/Binaries/ThirdParty/DotNet" -maxdepth 4 -name dotnet -type f 2>/dev/null | head -n 1 || true)
+              ARCH=$(uname -m)
+              if [ "$ARCH" != "x86_64" ]; then
+                echo "::error::Expected x86_64 runner architecture for linux-x64 dotnet, got: $ARCH"
+                exit 1
+              fi
+              DOTNET_EXACT="$UE/Engine/Binaries/ThirdParty/DotNet/8.0.300/linux-x64/dotnet"
+              DOTNET_AVAIL=$(find "$UE/Engine/Binaries/ThirdParty/DotNet" -maxdepth 4 -name dotnet -type f 2>/dev/null | tr "\n" "," || echo "none")
+              if [ -x "$DOTNET_EXACT" ]; then
+                DOTNET="$DOTNET_EXACT"
+              else
+                DOTNET=$(find "$UE/Engine/Binaries/ThirdParty/DotNet" -maxdepth 4 -path "*/linux-x64/dotnet" -type f 2>/dev/null | head -n 1 || true)
+              fi
+              echo "::notice::DotNet probe: arch=$ARCH, selected=${DOTNET:-none}, avail=[$DOTNET_AVAIL]"
               if [ -n "$DOTNET" ] && [ -x "$DOTNET" ] && [ -f "$UE/Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll" ]; then
-                VAL_OUT=$("$DOTNET" "$UE/Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll" -Mode=ValidatePlatforms -AllPlatforms 2>&1 || true)
+                UBT_RC=0
+                VAL_OUT=$("$DOTNET" "$UE/Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll" -Mode=ValidatePlatforms -AllPlatforms 2>&1) || UBT_RC=$?
                 echo "$VAL_OUT"
-                VAL_LINE=$(echo "$VAL_OUT" | grep -i "Android" | tr "\r\n" " " | sed "s/  */ /g" | cut -c1-350 || true)
-                if [ -z "$VAL_LINE" ]; then
-                  VAL_SNIP=$(echo "$VAL_OUT" | tr "\r\n" " " | sed "s/  */ /g" | cut -c1-320)
-                  echo "::notice::UBT ValidatePlatforms (no-android-line, raw): $VAL_SNIP"
-                else
-                  echo "::notice::UBT ValidatePlatforms (Android): $VAL_LINE"
-                fi
+                VAL_ALL=$(echo "$VAL_OUT" | tr "\r\n" " " | sed "s/  */ /g" | cut -c1-350)
+                VAL_AND=$(echo "$VAL_OUT" | grep -i "Android" | tr "\r\n" " " | sed "s/  */ /g" | cut -c1-350 || true)
+                echo "::notice::UBT ValidatePlatforms (rc=${UBT_RC}, all): $VAL_ALL"
+                echo "::notice::UBT ValidatePlatforms (Android): ${VAL_AND:-NO-ANDROID-LINE}"
               else
                 echo "::notice::UBT ValidatePlatforms skipped: DOTNET=${DOTNET:-none}"
               fi

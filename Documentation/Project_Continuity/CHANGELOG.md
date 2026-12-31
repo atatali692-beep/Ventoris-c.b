@@ -2,10 +2,13 @@
 
 All notable project changes are recorded chronologically here (newest first).
 
+## [0.3.7-ci-dotnet-x64] — 2026-12-30 — Fix `linux-x64/dotnet` Selection for `UBT ValidatePlatforms`
+**Status:** Updated locally & bash/AST/indent-checked — **pending push; NO new downloads; NO engine/APK build**.
+- Fixed Step 7 in `.github/workflows/ue5-android-ci.yml` to select `linux-x64/dotnet` on `x86_64` via `uname -m` (instead of architecture-blind `find | head -n 1`, which grabbed `linux-arm64/dotnet` and threw `Exec format error` in run `52881322846`).
+- Emits available `dotnet` binaries, selected path, `UBT_RC`, all-platform output snippet, and `Android`-specific line(s) via `::notice::`. Zero VANTORIS project files modified.
+
 ## [0.3.6-ci-setup-probe] — 2026-12-30 — Read-Only Probe for `Setup.sh` / `Engine/Binaries/Linux/Android`
-**Status:** Updated locally & bash/AST/indent-checked — **pending push; NO `Setup.sh` executed; NO new downloads**.
-- Added read-only checks inside Step 5 of `.github/workflows/ue5-android-ci.yml` for `Setup.sh`, `GenerateProjectFiles.sh`, `Commit.gitdeps.xml`, `SetupAndroid.sh`, `Engine/Binaries/` subdirs, and `Engine/Binaries/Linux/Android` contents.
-- Updated Step 7 to log a raw `UBT ValidatePlatforms` snippet when no `Android` line matches (or report missing `dotnet`). Zero VANTORIS project files modified.
+**Status:** **Executed (`run 52881322846` / `job 163710601943`)** — confirmed `setup_sh=no`, `gpf_sh=no`, `commit_gitdeps_xml=no`, `setup_android_sh=no`, `engine_binaries_dirs=[DotNET,Linux,ThirdParty,]`, 17 host-side files in `Engine/Binaries/Linux/Android/`, and `linux-arm64/dotnet` `Exec format error`. Superseded by `0.3.7-ci-dotnet-x64`.
 
 ## [0.3.5-ci-dev-manifest] — 2026-12-30 — Conclusive `dev-5.6` Manifest/OCI Proof & `dev-slim-5.6` Probe
 **Status:** **Executed & verified** (`run 52876531786` / `job 163694802166`, commit `26dfa03`) — **`dev-5.6` NOT pulled; NO APK produced yet**.
