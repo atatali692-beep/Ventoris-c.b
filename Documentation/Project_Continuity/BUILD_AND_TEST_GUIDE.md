@@ -22,8 +22,8 @@ These verify project structure, JSON schemas, INI flags, module registration, wa
 
 ## 3. Known Blockers & Honest Status (As of 2026-12-30)
 
-1. **Workflow NOT yet executed on GitHub Actions:** This AI Studio environment is not connected to GitHub push credentials (`not a git repository`). You must push this workflow to `atatali692-beep/Ventoris-c.b` and trigger `workflow_dispatch`.
-2. **`GHCR_PAT` secret required:** Must link your free Epic Games account to GitHub (`epicgames.com/account/connections`), create a Classic PAT with `read:packages`, and save it as repository secret **`GHCR_PAT`**.
+1. **Previous Run `52868125378` (`push`, `ba7e1b4`) skipped the Build job:** `validate-foundation` passed, while `build-android-apk-hosted` was `skipped` because of the old `workflow_dispatch`-only condition. Fixed in `v0.3.2-ci-push-fix` (now runs automatically on `push` to `main`/`stage/**` and on `workflow_dispatch`, with safe `inputs.*` defaults and `needs: validate-foundation`). This AI Studio container cannot push to GitHub or read `GHCR_PAT`, so you must push the updated workflow to trigger the live run.
+2. **`GHCR_PAT` already configured (needs live verification in Actions):** User confirmed Epic Games is linked to GitHub and PAT (`read:packages`, `write:packages`) is saved as repository secret **`GHCR_PAT`**. Step 2 scopes `GHCR_PAT` only to that step, disables shell tracing (`set +x`), authenticates via `printf '%s\n' "$GHCR_PAT" | docker login ghcr.io -u "${{ github.repository_owner }}" --password-stdin`, runs a fast `docker manifest inspect` before disk cleanup, and logs out immediately after `docker pull` (or failure).
 3. **Critical Unverified Risk (`Engine/Binaries/Android`):** Official `dev-slim-5.6` GHCR images primarily target **Linux x64** editor/server builds and **may NOT ship precompiled Android target binaries** (`Engine/Binaries/Android`). Step 5 & Step 7 probe this explicitly and fail honestly rather than pretending success.
 4. **Closest 100% Free Fallback (Zero Paid Servers):**
    - If `dev-slim-5.6` **lacks** Android binaries or disk `< 70 GB`, the **only** reliable **$0** ways to produce a genuine UE 5.6 APK are:

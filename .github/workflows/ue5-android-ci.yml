@@ -29,6 +29,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # Job 1: Lightweight structural & math checks (NOT proof of Unreal build!)
   validate-foundation:
@@ -51,18 +55,20 @@ jobs:
           python3 Scripts/validate_stage3.py
 
   # Job 2: Free GitHub-hosted Ubuntu runner probe + official Epic GHCR UE 5.6 Android APK build attempt.
+  # Runs on push (main / stage/**) AND manual workflow_dispatch (never on untrusted pull_request).
   # Zero self-hosted runners, zero paid services, zero unofficial engine mirrors, zero source builds.
   build-android-apk-hosted:
     name: Attempt Real UE 5.6 APK Build (Free ubuntu-latest)
-    if: github.event_name == 'workflow_dispatch' && inputs.attempt_apk_build == true
+    needs: validate-foundation
+    if: (github.event_name == 'push') || (github.event_name == 'workflow_dispatch' && inputs.attempt_apk_build != false)
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      UE_IMAGE: ghcr.io/epicgames/unreal-engine:${{ inputs.ue_image_tag }}
-      BUILD_CONFIG: ${{ inputs.build_config }}
+      UE_IMAGE_TAG: ${{ inputs.ue_image_tag || 'dev-slim-5.6' }}
+      UE_IMAGE: ghcr.io/epicgames/unreal-engine:${{ inputs.ue_image_tag || 'dev-slim-5.6' }}
+      BUILD_CONFIG: ${{ inputs.build_config || 'Development' }}
       NDK_VERSION: "27.2.12479018" # r27c
       MIN_FREE_GB: "70"
-      GHCR_PAT: ${{ secrets.GHCR_PAT }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -71,23 +77,38 @@ jobs:
 
       - name: 1. Probe runner hardware BEFORE cleanup (CPU / RAM / Disk)
         run: |
+          echo "=== TRIGGER & BUILD TARGET ==="
+          echo "Event: ${{ github.event_name }}"
+          echo "Image: $UE_IMAGE"
+          echo "Config: $BUILD_CONFIG"
           echo "=== RUNNER HARDWARE (BEFORE CLEANUP) ==="
           echo "CPU cores: $(nproc)"
           free -h
           df -h
 
-      - name: 2. Verify official Epic GHCR authentication secret exists
+      - name: 2. Verify GHCR_PAT is readable, test Docker Login & inspect image manifest (zero secret exposure)
+        env:
+          GHCR_PAT: ${{ secrets.GHCR_PAT }}
         run: |
+          set +x
           if [ -z "${GHCR_PAT:-}" ]; then
-            echo "::error::MISSING SECRET GHCR_PAT. Cannot pull official Epic Games image ($UE_IMAGE) without an Epic-linked GitHub PAT having read:packages scope."
-            echo "How to configure (free):"
-            echo "  1. Create/use a free Epic Games account and accept the Unreal Engine EULA."
-            echo "  2. Link that Epic Games account to your GitHub account (epicgames.com/account/connections)."
-            echo "  3. Create a GitHub Classic PAT with 'read:packages' scope."
-            echo "  4. Add it to this repo: Settings -> Secrets and variables -> Actions -> GHCR_PAT."
+            echo "::error::GHCR_PAT secret is empty or unavailable in this workflow run context (event: ${{ github.event_name }}, repo: ${{ github.repository }})."
+            echo "Confirm the secret exists under Settings -> Secrets and variables -> Actions with exact name GHCR_PAT."
             exit 1
           fi
-          echo "GHCR_PAT secret is present (value hidden)."
+          echo "GHCR_PAT secret is readable inside this job (value strictly hidden)."
+          echo "Attempting docker login to ghcr.io as ${{ github.repository_owner }}..."
+          if ! printf '%s\n' "$GHCR_PAT" | docker login ghcr.io -u "${{ github.repository_owner }}" --password-stdin; then
+            echo "::error::docker login to ghcr.io failed for user '${{ github.repository_owner }}'. Check GHCR_PAT expiration/validity or SSO authorization."
+            exit 1
+          fi
+          echo "docker login succeeded. Checking official image manifest before disk cleanup: $UE_IMAGE"
+          if ! docker manifest inspect "$UE_IMAGE" > /dev/null; then
+            docker logout ghcr.io > /dev/null 2>&1 || true
+            echo "::error::Cannot access manifest for '$UE_IMAGE'. Possible causes: Epic/GitHub linkage permission, package read access, EULA acceptance, or tag '$UE_IMAGE_TAG' does not exist."
+            exit 1
+          fi
+          echo "Manifest check PASSED for $UE_IMAGE."
 
       - name: 3. Reclaim free disk space on ubuntu-latest (remove unused toolchains)
         run: |
@@ -99,16 +120,21 @@ jobs:
           FREE_GB=$(df -BG / | awk 'NR==2 {gsub(/G/,"",$4); print $4}')
           echo "Available root disk: ${FREE_GB} GB (minimum required: ${MIN_FREE_GB} GB)"
           if [ "$FREE_GB" -lt "$MIN_FREE_GB" ]; then
+            docker logout ghcr.io > /dev/null 2>&1 || true
             echo "::error::INSUFFICIENT DISK SPACE (${FREE_GB} GB < ${MIN_FREE_GB} GB required for official UE 5.6 image + Android SDK/NDK + cook output). Refusing to build UE5 from source."
             exit 1
           fi
 
-      - name: 4. Log in to official Epic Games GHCR and pull UE 5.6 image
+      - name: 4. Pull official Epic Games UE 5.6 image and log out of GHCR
         run: |
-          echo "$GHCR_PAT" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           echo "Pulling official image: $UE_IMAGE"
-          if ! docker pull "$UE_IMAGE"; then
-            echo "::error::Failed to pull official image $UE_IMAGE. Verify your GitHub account is linked to Epic Games, GHCR_PAT has read:packages, and tag '${{ inputs.ue_image_tag }}' exists."
+          PULL_OK=0
+          if docker pull "$UE_IMAGE"; then
+            PULL_OK=1
+          fi
+          docker logout ghcr.io > /dev/null 2>&1 || true
+          if [ "$PULL_OK" -ne 1 ]; then
+            echo "::error::Failed to pull official image $UE_IMAGE."
             exit 1
           fi
           df -h
@@ -207,7 +233,7 @@ jobs:
       - name: 9. Upload verified APK as GitHub Actions Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VANTORIS-Android-APK-${{ inputs.build_config }}
+          name: VANTORIS-Android-APK-${{ inputs.build_config || 'Development' }}
           path: ${{ env.APK_PATH }}
           if-no-files-found: error
           retention-days: 7

@@ -2,8 +2,21 @@
 
 All notable project changes are recorded chronologically here (newest first).
 
+## [0.3.2-ci-push-fix] — 2026-12-30 — Enable Build & Package Job on Push & Harden GHCR Auth Check
+**Status:** Updated locally & structurally checked — **awaiting push to GitHub Actions; NO APK produced yet**.
+
+### Root Cause Diagnosed
+- GitHub Actions run **`52868125378`** (event `push`, commit `ba7e1b4`) succeeded in `validate-foundation` (Python only) but **skipped** `build-android-apk-hosted` because its `if:` condition only matched `workflow_dispatch` (`inputs.attempt_apk_build == true`).
+- User confirmed Epic Games linkage and Repository Secret `GHCR_PAT` (`read:packages`, `write:packages`) are already configured.
+
+### Changed
+- Updated `.github/workflows/ue5-android-ci.yml` so `build-android-apk-hosted` runs on **`push`** (`main`, `stage/**`) AND **`workflow_dispatch`** (never on untrusted `pull_request`), gated by `needs: validate-foundation`.
+- Added `concurrency` (`cancel-in-progress: true`) and safe fallback defaults for all `inputs.*` expressions (`dev-slim-5.6`, `Development`) so `push` events never evaluate empty strings.
+- Scoped `GHCR_PAT` strictly to Step 2 (`env:`) with `set +x`, `printf '%s\n' ... | docker login ghcr.io -u "${{ github.repository_owner }}" --password-stdin`, fast `docker manifest inspect` before disk cleanup, and `docker logout ghcr.io` immediately after image pull or failure.
+- Updated `CURRENT_PROJECT_STATE.md`, `KNOWN_ISSUES.md` (`KI-008`), `BUILD_AND_TEST_GUIDE.md`, and `AI_HANDOFF.md`.
+
 ## [0.3.1-ci-hosted] — 2026-12-30 — Free GitHub-Hosted Ubuntu CI Probe & APK Pipeline
-**Status:** Workflow prepared — **NOT yet executed on GitHub Actions; NO APK produced yet**.
+**Status:** Superseded by `0.3.2-ci-push-fix` (run `52868125378` passed Python check and skipped build job).
 
 ### Changed
 - Rewrote `.github/workflows/ue5-android-ci.yml` to run **exclusively on free `ubuntu-latest`** (removed `self-hosted`).

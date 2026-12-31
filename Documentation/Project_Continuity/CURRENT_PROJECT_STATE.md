@@ -15,8 +15,13 @@
 - **Camera:** Fixed angled default (`-52°` pitch, `0°` yaw), bounds clamped, 1:1 minimap UV jump, optional rotation gated by `UVantorSettingsSubsystem` (`TD-007`).
 
 ## Free GitHub-Hosted CI Status (Updated 2026-12-30)
-- **Workflow:** `.github/workflows/ue5-android-ci.yml` now targets **free `ubuntu-latest` ONLY** (zero `self-hosted`).
-- **APK Status:** **NO APK generated yet** — workflow could not be triggered from this AI Studio container (no GitHub push credentials) and requires free Epic-linked **`GHCR_PAT`** secret on GitHub plus live verification of disk space and `Engine/Binaries/Android` inside `ghcr.io/epicgames/unreal-engine:dev-slim-5.6`.
+- **Workflow (`v0.3.2-ci-push-fix`):** `.github/workflows/ue5-android-ci.yml` targets **free `ubuntu-latest` ONLY** (zero `self-hosted`).
+- **Previous Run Evidence (`52868125378`, commit `ba7e1b4`, event `push`):**
+  - `Validate Project Structure & Math (Python Only)`: **`success`** (all 7 steps passed; NOT an Unreal build).
+  - `Attempt Real UE 5.6 APK Build (Free ubuntu-latest)`: **`skipped`** (0 steps executed) due to the old `if: github.event_name == 'workflow_dispatch' && inputs.attempt_apk_build == true` gate.
+- **Confirmed User Credentials:** Epic Games account is **already linked** to GitHub; PAT (`read:packages`, `write:packages`) is **already stored** under Repository Secret **`GHCR_PAT`** (cannot be read or tested directly from inside AI Studio).
+- **Fix Applied Locally (Pending Push):** Job `build-android-apk-hosted` now triggers on **`push`** (`main`, `stage/**`) AND **`workflow_dispatch`**, depends on `needs: validate-foundation`, adds `concurrency` cancellation, safe `inputs.*` defaults (`dev-slim-5.6`, `Development`), least-privilege step-scoped `GHCR_PAT`, `set +x`, `--password-stdin`, fast `docker login` + `docker manifest inspect` before disk cleanup, and immediate `docker logout`.
+- **APK Status:** **NO APK generated yet** — awaiting push of `v0.3.2-ci-push-fix` to `main` to observe real `GHCR_PAT` login, disk space, `Engine/Binaries/Android`, and `RunUAT` results on GitHub Actions.
 
 ## Next Approved Stage (DO NOT Start Without User Approval)
 - **Stage 4 — RTS Unit Selection, Touch Conflict-Prevention Router & Command Execution Bus**
